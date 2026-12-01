@@ -1,11 +1,16 @@
-import 'dotenv/config';
 import 'reflect-metadata';
+import { config as loadEnv } from 'dotenv';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { Controller, Get, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { Pool } from 'pg';
 import { z } from 'zod';
 import { IdentityGuard } from './identity';
 import { OrganizationsController, OrganizationsService } from './organizations';
+
+const rootEnv = resolve(process.cwd(), '../../.env');
+loadEnv({ path: existsSync(rootEnv) ? rootEnv : resolve(process.cwd(), '.env') });
 
 const config = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
