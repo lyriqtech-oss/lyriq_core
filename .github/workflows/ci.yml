@@ -39,6 +39,8 @@ jobs:
           done
       - run: corepack pnpm typecheck
       - run: corepack pnpm build
+      - name: Verify tenant isolation
+        run: node apps/api/test/entitlements.integration.cjs
       - name: Check API health
         run: |
           node apps/api/dist/main.js > /tmp/lyriq-api.log 2>&1 &

@@ -1,6 +1,6 @@
 # Lyriq Core
 
-Early F0/F1 foundation. Health probes, a live status page, and basic organization creation and membership-scoped reads exist in source. The organization, product and entitlement tables have no complete API yet; RBAC, BYOK, billing and runtime are not implemented. None of the source has passed an installed build or database integration test yet.
+Early F0/F1 foundation. Health probes, a live status page, basic organization creation and membership-scoped reads, product catalog reads and an entitlement check exist. Full RBAC, BYOK, billing and runtime are not implemented. Consult `DEVELOPMENT_STATUS.md` for verified status.
 
 ## Local setup
 
