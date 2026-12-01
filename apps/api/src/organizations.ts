@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
 import { IdentityGuard, IdentityRequest } from './identity';
+import { hasPermission } from './permissions';
 
 const createOrganization = z.object({
   slug: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(80),
@@ -58,6 +59,15 @@ export class OrganizationsService {
     return result.rows[0];
   }
 
+  async members(identity: { issuer: string; subject: string }, organizationId: string) {
+    const organization = await this.get(identity, organizationId);
+    if (!hasPermission(organization.role as string, 'members:read')) throw new ForbiddenException();
+    const result = await this.pool.query(
+      `SELECT m.user_id, m.role, m.joined_at FROM core.organization_members m
+       WHERE m.organization_id = $1 ORDER BY m.joined_at ASC LIMIT 100`, [organizationId]);
+    return result.rows;
+  }
+
   private async resolveUser(client: PoolClient, identity: { issuer: string; subject: string }): Promise<string> {
     const id = randomUUID();
     const result = await client.query(
@@ -75,5 +85,6 @@ export class OrganizationsController {
   constructor(private readonly organizations: OrganizationsService) {}
   @Get() list(@Req() request: IdentityRequest) { return this.organizations.list(request.identity!); }
   @Get(':id') get(@Req() request: IdentityRequest, @Param('id') id: string) { return this.organizations.get(request.identity!, id); }
+  @Get(':id/members') members(@Req() request: IdentityRequest, @Param('id') id: string) { return this.organizations.members(request.identity!, id); }
   @Post() create(@Req() request: IdentityRequest, @Body() body: unknown) { return this.organizations.create(request.identity!, body); }
 }
