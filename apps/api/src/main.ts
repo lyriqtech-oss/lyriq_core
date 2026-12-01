@@ -4,6 +4,8 @@ import { Controller, Get, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { Pool } from 'pg';
 import { z } from 'zod';
+import { IdentityGuard } from './identity';
+import { OrganizationsController, OrganizationsService } from './organizations';
 
 const config = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
@@ -27,7 +29,7 @@ class HealthController {
   async health() { return this.ready(); }
 }
 
-@Module({ controllers: [HealthController] })
+@Module({ controllers: [HealthController, OrganizationsController], providers: [{ provide: 'PG_POOL', useValue: pool }, OrganizationsService, IdentityGuard] })
 class AppModule {}
 
 async function main() {
