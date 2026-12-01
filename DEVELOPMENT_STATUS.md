@@ -12,8 +12,9 @@ Version: 0.1.0-alpha � F0 in progress
 | Organization, registry and entitlement schema | Tested in CI | Applied against PostgreSQL 16 |
 | Signed JWT identity guard and organization API | Implemented | CI typecheck passed; authentication flow tests pending |
 | RBAC beyond owner membership | Planned | None |
-| Public product registry reads | Implemented | CI build pending |
-| Membership-scoped entitlement check | Implemented | CI build and tenant tests pending |
+| Public product registry reads | Implemented | CI build passed; route integration test pending |
+| Membership-scoped entitlement check | Tested in CI | Owner, outsider and different organization cases passed |
 | BYOK, billing, runtime | Deferred | None |
 
 No production deployment or Supabase mutation has been performed.
+
