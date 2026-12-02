@@ -15,3 +15,11 @@ const grants: Record<OrganizationRole, ReadonlySet<Permission>> = {
 export function hasPermission(role: string, permission: Permission): boolean {
   return Object.prototype.hasOwnProperty.call(grants, role) && grants[role as OrganizationRole].has(permission);
 }
+
+export function mayInviteRole(inviterRole: string, invitedRole: string): boolean {
+  if (!Object.prototype.hasOwnProperty.call(grants, invitedRole) || invitedRole === 'owner') return false;
+  if (inviterRole === 'owner') return true;
+  if (inviterRole === 'admin') return invitedRole !== 'admin';
+  if (inviterRole === 'manager') return invitedRole === 'member' || invitedRole === 'viewer';
+  return false;
+}

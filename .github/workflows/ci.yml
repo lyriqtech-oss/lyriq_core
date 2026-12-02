@@ -43,6 +43,8 @@ jobs:
         run: node apps/api/test/entitlements.integration.cjs
       - name: Verify identity tokens
         run: node apps/api/test/identity.test.cjs
+      - name: Verify organization invitations
+        run: node apps/api/test/invitations.integration.cjs
       - name: Check API health
         run: |
           node apps/api/dist/main.js > /tmp/lyriq-api.log 2>&1 &
@@ -53,4 +55,3 @@ jobs:
           curl --fail --silent http://localhost:4000/v1/health
       - name: Check console build
         run: test -f apps/console/.next/BUILD_ID
-
