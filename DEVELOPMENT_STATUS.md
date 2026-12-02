@@ -1,6 +1,6 @@
 # Development status
 
-Version: 0.1.0-alpha · F0 in progress
+Version: 0.1.0-alpha � F0 in progress
 
 | Component | State | Verification |
 | --- | --- | --- |
@@ -10,7 +10,7 @@ Version: 0.1.0-alpha · F0 in progress
 | Next.js status console | Tested in CI | Build passed |
 | Initial SQL migration | Tested in CI | Applied against PostgreSQL 16 |
 | Organization, registry and entitlement schema | Tested in CI | Applied against PostgreSQL 16 |
-| Supabase-compatible asymmetric JWT guard | Implemented | Signature/claims test pending CI |
+| Supabase-compatible asymmetric JWT guard | Tested in CI | Signature, issuer, audience, role and expiry checks passed with local signing keys; hosted project signing mode unverified |
 | Organization API | Implemented | CI typecheck passed; route integration test pending |
 | RBAC beyond owner membership | Planned | None |
 | Public product registry reads | Implemented | CI build passed; route integration test pending |
@@ -18,3 +18,4 @@ Version: 0.1.0-alpha · F0 in progress
 | BYOK, billing, runtime | Deferred | None |
 
 No production deployment or Supabase mutation has been performed.
+
