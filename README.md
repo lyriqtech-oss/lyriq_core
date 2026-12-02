@@ -16,4 +16,10 @@ docker compose exec -T db psql -v ON_ERROR_STOP=1 -U lyriq -d lyriq_core < db/mi
 
 Copy `.env.example` to `.env`, then run `pnpm dev` from the repository root. The API starts on port 4000, the Console on port 3000. Check `/health/live`, `/health/ready`, and `/v1/health`. For the protected organization routes, configure the identity issuer, audience and HTTPS JWKS URL of a provider with asymmetric signing. Run `pnpm typecheck` and `pnpm build` before shipping. On PowerShell, pipe each migration with `Get-Content -Raw db/migrations/0001_foundation.sql | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U lyriq -d lyriq_core`, replacing the filename for the second migration.
 
+## Supabase integration
+
+`SUPABASE_URL` is set to the provided project URL in `.env.example`; it is public configuration. Unless overridden, the API derives the Supabase Auth issuer and public JWKS URL from it. The project must use asymmetric JWT signing keys for this verification mode. An empty JWKS or legacy HS256 signing configuration cannot authenticate a user through this adapter; do not put a JWT signing secret in the app. The supplied `sb_secret_...` API key is not a PostgreSQL password and is not needed for JWT verification.
+
+For hosted PostgreSQL, set `DATABASE_URL` to a connection string obtained from the project's Database → Connect panel, using an appropriate restricted role. Apply the SQL migrations to a nonproduction project first and review grants and backups before production use. No hosted migration has been run.
+
 The Console is deliberately only a status page. It must not be publicly deployed until administrative authentication and authorization are implemented. Production credentials belong in a secret manager, never in source code.
