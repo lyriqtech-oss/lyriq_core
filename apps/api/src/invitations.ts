@@ -64,7 +64,7 @@ export class InvitationsService {
       await client.query('UPDATE core.organization_invitations SET accepted_by=$1,accepted_at=now() WHERE id=$2', [userId, row.id]);
       await client.query(
         `INSERT INTO core.audit_logs(organization_id,actor_id,action,resource_type,resource_id,outcome)
-         VALUES ($1,$2,'organization.member.join','organization',$1,'success')`, [row.organization_id, userId]);
+         VALUES ($1,$2,'organization.member.join','organization',$1::text,'success')`, [row.organization_id, userId]);
       await client.query('COMMIT');
       return { organizationId: row.organization_id, role: row.role };
     } catch (error) { await client.query('ROLLBACK'); throw error; }
@@ -91,3 +91,4 @@ export class InvitationsController {
     return this.invitations.accept(request.identity!, body);
   }
 }
+
