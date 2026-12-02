@@ -1,6 +1,6 @@
 # Development status
 
-Version: 0.1.0-alpha · F0 in progress
+Version: 0.1.0-alpha � F0 in progress
 
 | Component | State | Verification |
 | --- | --- | --- |
@@ -15,7 +15,8 @@ Version: 0.1.0-alpha · F0 in progress
 | RBAC beyond owner membership | Planned | None |
 | Public product registry reads | Implemented | CI build passed; route integration test pending |
 | Membership-scoped entitlement check | Tested in CI | Owner, outsider and different organization cases passed |
-| Organization invitations | Implemented | CI integration test pending |
+| Organization invitations | Tested in CI | Permission, role escalation, single acceptance and membership tests passed; expiry-time test pending |
 | BYOK, billing, runtime | Deferred | None |
 
 No production deployment or Supabase mutation has been performed.
+
