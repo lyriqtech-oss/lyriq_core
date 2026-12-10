@@ -11,6 +11,7 @@ import { OrganizationsController, OrganizationsService } from './organizations';
 import { RegistryController, RegistryService } from './registry';
 import { EntitlementsController, EntitlementsService } from './entitlements';
 import { InvitationsController, InvitationsService } from './invitations';
+import { MembershipsController, MembershipsService } from './memberships';
 
 const rootEnv = resolve(process.cwd(), '../../.env');
 loadEnv({ path: existsSync(rootEnv) ? rootEnv : resolve(process.cwd(), '.env') });
@@ -37,7 +38,7 @@ class HealthController {
   async health() { return this.ready(); }
 }
 
-@Module({ controllers: [HealthController, OrganizationsController, RegistryController, EntitlementsController, InvitationsController], providers: [{ provide: 'PG_POOL', useValue: pool }, OrganizationsService, RegistryService, EntitlementsService, InvitationsService, IdentityGuard] })
+@Module({ controllers: [HealthController, OrganizationsController, RegistryController, EntitlementsController, InvitationsController, MembershipsController], providers: [{ provide: 'PG_POOL', useValue: pool }, OrganizationsService, RegistryService, EntitlementsService, InvitationsService, MembershipsService, IdentityGuard] })
 class AppModule {}
 
 async function main() {

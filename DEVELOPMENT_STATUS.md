@@ -1,6 +1,6 @@
 # Development status
 
-Version: 0.1.0-alpha � F0 in progress
+Version: 0.1.0-alpha · F0 in progress
 
 | Component | State | Verification |
 | --- | --- | --- |
@@ -12,11 +12,11 @@ Version: 0.1.0-alpha � F0 in progress
 | Organization, registry and entitlement schema | Tested in CI | Applied against PostgreSQL 16 |
 | Supabase-compatible asymmetric JWT guard | Tested in CI | Signature, issuer, audience, role and expiry checks passed with local signing keys; hosted project signing mode unverified |
 | Organization API | Implemented | CI typecheck passed; route integration test pending |
-| RBAC beyond owner membership | Planned | None |
+| Member role changes and revocation | Implemented | CI integration test pending |
+| Resource-level RBAC beyond membership | Planned | None |
 | Public product registry reads | Implemented | CI build passed; route integration test pending |
 | Membership-scoped entitlement check | Tested in CI | Owner, outsider and different organization cases passed |
 | Organization invitations | Tested in CI | Permission, role escalation, single acceptance and membership tests passed; expiry-time test pending |
 | BYOK, billing, runtime | Deferred | None |
 
 No production deployment or Supabase mutation has been performed.
-
