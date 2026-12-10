@@ -20,6 +20,8 @@ Copy `.env.example` to `.env`, then run `pnpm dev` from the repository root. The
 
 An organization owner can create a seven-day, single-use invitation with `POST /v1/organizations/:id/invitations` and `{ "role": "member" }`. The API returns the token once; share it through a secure channel. An authenticated recipient accepts with `POST /v1/invitations/accept` and `{ "token": "..." }`. Email delivery, invitation revocation, recipient binding and rate limits are pending; do not enable invitations publicly before those controls are implemented.
 
+An owner can update a member's role with `PATCH /v1/organizations/:id/members/:memberId` and `{ "role": "developer" }`, or remove access with `DELETE /v1/organizations/:id/members/:memberId`. Administrators may manage only manager, developer, member and viewer roles. The owner cannot be demoted or removed through these endpoints. Successful changes are audited. These routes require a valid user token and organization membership.
+
 ## Supabase integration
 
 `SUPABASE_URL` is set to the provided project URL in `.env.example`; it is public configuration. Unless overridden, the API derives the Supabase Auth issuer and public JWKS URL from it. The project must use asymmetric JWT signing keys for this verification mode. An empty JWKS or legacy HS256 signing configuration cannot authenticate a user through this adapter; do not put a JWT signing secret in the app. The supplied `sb_secret_...` API key is not a PostgreSQL password and is not needed for JWT verification.
