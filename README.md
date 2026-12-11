@@ -26,7 +26,8 @@ An owner can update a member's role with `PATCH /v1/organizations/:id/members/:m
 
 `SUPABASE_URL` is set to the provided project URL in `.env.example`; it is public configuration. Unless overridden, the API derives the Supabase Auth issuer and public JWKS URL from it. The project must use asymmetric JWT signing keys for this verification mode. An empty JWKS or legacy HS256 signing configuration cannot authenticate a user through this adapter; do not put a JWT signing secret in the app. The supplied `sb_secret_...` API key is not a PostgreSQL password and is not needed for JWT verification.
 
-For hosted PostgreSQL, set `DATABASE_URL` to a connection string obtained from the project's Database  Connect panel, using an appropriate restricted role. Apply the SQL migrations to a nonproduction project first and review grants and backups before production use. No hosted migration has been run.
+For hosted PostgreSQL, set `DATABASE_URL` to a connection string obtained from the project's Database → Connect panel, using an appropriate restricted role. Apply the SQL migrations to a nonproduction project first and review grants and backups before production use. No hosted migration has been run.
+
+To check the supplied Supabase project directly from your own Windows PowerShell without logging into the dashboard, run `powershell -File scripts/supabase-db.ps1`. It asks for the database password without showing it and only runs read-only checks. After reviewing the result and backing up the project, run `powershell -File scripts/supabase-db.ps1 -Apply` to apply missing migrations. The script uses a temporary official PostgreSQL Docker client with TLS, checks for existing `core` tables, skips recorded migrations, and never prints the password. Because a database password was shared in chat, rotate it before using the script. The script itself has only been syntax-checked; hosted connectivity and migrations have not been verified.
 
 The Console is deliberately only a status page. It must not be publicly deployed until administrative authentication and authorization are implemented. Production credentials belong in a secret manager, never in source code.
-

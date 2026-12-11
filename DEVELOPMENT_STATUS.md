@@ -1,6 +1,6 @@
 # Development status
 
-Version: 0.1.0-alpha � F0 in progress
+Version: 0.1.0-alpha · F0 in progress
 
 | Component | State | Verification |
 | --- | --- | --- |
@@ -22,3 +22,4 @@ Version: 0.1.0-alpha � F0 in progress
 
 No production deployment or Supabase mutation has been performed.
 
+Supabase connection helper: Implemented; PowerShell syntax checked. Live read-only connection and hosted migrations pending user-run verification.
