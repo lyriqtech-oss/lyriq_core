@@ -41,7 +41,8 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - run: deno check supabase/functions/lyriq-core-api/index.ts
+      - run: deno check index.ts
+        working-directory: supabase/functions/lyriq-core-api
       - run: corepack pnpm typecheck
       - run: corepack pnpm build
       - name: Build deployable API container
