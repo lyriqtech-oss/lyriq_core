@@ -47,6 +47,8 @@ jobs:
         run: node apps/api/test/invitations.integration.cjs
       - name: Verify membership permissions
         run: node apps/api/test/memberships.integration.cjs
+      - name: Verify organization administration
+        run: node apps/api/test/organizations.integration.cjs
       - name: Check API health
         run: |
           node apps/api/dist/main.js > /tmp/lyriq-api.log 2>&1 &
