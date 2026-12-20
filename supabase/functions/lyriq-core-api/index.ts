@@ -16,7 +16,7 @@ export default {
     if (!sql || !supabaseUrl || !keys.default) return json({ error: 'Core is not configured' }, 503)
 
     try {
-      if (request.method === 'GET' && path === '/health/ready') {
+      if (request.method === 'GET' && (path === '/health/ready' || path === '/')) {
         const rows = await sql`SELECT to_regclass('core.schema_migrations') IS NOT NULL AS registry,
           to_regclass('core.organizations') IS NOT NULL AS organizations`
         return rows[0]?.registry && rows[0]?.organizations
