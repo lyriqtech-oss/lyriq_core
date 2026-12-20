@@ -23,8 +23,14 @@ test('invitations require a permitted member and can be accepted once', async ()
     assert.deepEqual(await service.accept(outsider, { token: invite.token }), { organizationId, role: 'member' });
     await assert.rejects(service.accept({ issuer, subject: 'other' }, { token: invite.token }));
     await assert.rejects(service.create(outsider, organizationId, { role: 'admin' }));
+    const pending = await service.create(owner, organizationId, { role: 'viewer' });
+    await pool.query('UPDATE core.organizations SET archived_at=now() WHERE id=$1', [organizationId]);
+    await assert.rejects(service.accept({ issuer, subject: 'pending' }, { token: pending.token }));
+    await assert.rejects(service.create(owner, organizationId, { role: 'member' }));
+    await pool.query('UPDATE core.organizations SET archived_at=NULL WHERE id=$1', [organizationId]);
+    assert.deepEqual(await service.accept({ issuer, subject: 'pending' }, { token: pending.token }), { organizationId, role: 'viewer' });
     const count = await pool.query('SELECT count(*)::int AS total FROM core.organization_members WHERE organization_id=$1', [organizationId]);
-    assert.equal(count.rows[0].total, 2);
+    assert.equal(count.rows[0].total, 3);
   } finally {
     await pool.query('DELETE FROM core.audit_logs WHERE organization_id=$1', [organizationId]);
     await pool.query('DELETE FROM core.organizations WHERE id=$1', [organizationId]);
