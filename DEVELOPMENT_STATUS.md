@@ -23,3 +23,7 @@ Version: 0.1.0-alpha · F0 in progress
 No production deployment or Supabase mutation has been performed.
 
 Supabase connection helper: Implemented; PowerShell syntax checked. Live read-only connection and hosted migrations pending user-run verification.
+
+## Increment toward 0.2.0-alpha
+
+Migration 0004 enforces matching entitlement plan/product; archived organizations are denied. Integration coverage added; CI validation pending. Hosted Supabase has not been modified. Next: reproducible dependencies, verified migration runner, invitation hardening, then product administration, Stripe test mode and BYOK.
