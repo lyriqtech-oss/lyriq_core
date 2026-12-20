@@ -1,0 +1,80 @@
+import postgres from 'npm:postgres@3.4.3'
+import { createClient } from 'npm:@supabase/supabase-js@2'
+
+const databaseUrl = Deno.env.get('SUPABASE_DB_URL')
+const supabaseUrl = Deno.env.get('SUPABASE_URL')
+const keys = JSON.parse(Deno.env.get('SUPABASE_PUBLISHABLE_KEYS') || '{}')
+const sql = databaseUrl ? postgres(databaseUrl, { max: 1, prepare: false }) : null
+
+const json = (body: unknown, status = 200) => Response.json(body, { status })
+const slugPattern = /^[a-z0-9]+(-[a-z0-9]+)*$/
+
+export default {
+  async fetch(request: Request) {
+    const path = new URL(request.url).pathname.replace(/^.*\/lyriq-core-api/, '') || '/'
+    if (request.method === 'GET' && path === '/health/live') return json({ status: 'ok' })
+    if (!sql || !supabaseUrl || !keys.default) return json({ error: 'Core is not configured' }, 503)
+
+    try {
+      if (request.method === 'GET' && path === '/health/ready') {
+        const rows = await sql`SELECT to_regclass('core.schema_migrations') IS NOT NULL AS registry,
+          to_regclass('core.organizations') IS NOT NULL AS organizations`
+        return rows[0]?.registry && rows[0]?.organizations
+          ? json({ status: 'ok' }) : json({ error: 'Core schema is incomplete' }, 503)
+      }
+
+      const token = request.headers.get('authorization')?.match(/^Bearer (.+)$/)?.[1]
+      if (!token) return json({ error: 'Unauthorized' }, 401)
+      const auth = createClient(supabaseUrl, keys.default, { auth: { persistSession: false } })
+      const { data, error } = await auth.auth.getUser(token)
+      if (error || !data.user) return json({ error: 'Unauthorized' }, 401)
+      const issuer = `${supabaseUrl.replace(/\/$/, '')}/auth/v1`
+      const subject = data.user.id
+
+      if (request.method === 'GET' && path === '/v1/organizations') {
+        const rows = await sql`SELECT o.id, o.slug, o.name, o.kind, m.role
+          FROM core.organizations o
+          JOIN core.organization_members m ON m.organization_id = o.id
+          JOIN core.user_references u ON u.id = m.user_id
+          WHERE u.identity_issuer = ${issuer} AND u.identity_subject = ${subject}
+            AND o.archived_at IS NULL
+          ORDER BY o.created_at DESC LIMIT 100`
+        return json(rows)
+      }
+
+      if (request.method === 'POST' && path === '/v1/organizations') {
+        let input: { slug?: unknown; name?: unknown; kind?: unknown }
+        try { input = await request.json() } catch { return json({ error: 'Invalid JSON' }, 400) }
+        if (!input || typeof input !== 'object' || Array.isArray(input)
+          || typeof input.slug !== 'string' || input.slug.length > 80 || !slugPattern.test(input.slug)
+          || typeof input.name !== 'string' || !input.name.trim() || input.name.trim().length > 160
+          || !['personal', 'team', 'business', 'education', 'enterprise'].includes(String(input.kind))) {
+          return json({ error: 'Invalid organization input' }, 400)
+        }
+        const id = crypto.randomUUID()
+        const userId = crypto.randomUUID()
+        const rows = await sql.begin(async tx => {
+          const users = await tx`INSERT INTO core.user_references(id, identity_issuer, identity_subject)
+            VALUES (${userId}, ${issuer}, ${subject})
+            ON CONFLICT (identity_issuer, identity_subject)
+            DO UPDATE SET identity_subject = EXCLUDED.identity_subject RETURNING id`
+          const ownerId = users[0].id as string
+          const created = await tx`INSERT INTO core.organizations(id, slug, name, kind, owner_id)
+            VALUES (${id}, ${input.slug as string}, ${(input.name as string).trim()}, ${input.kind as string}, ${ownerId})
+            RETURNING id, slug, name, kind`
+          await tx`INSERT INTO core.organization_members(organization_id, user_id, role)
+            VALUES (${id}, ${ownerId}, 'owner')`
+          await tx`INSERT INTO core.audit_logs(organization_id, actor_id, action, resource_type, resource_id, outcome)
+            VALUES (${id}, ${ownerId}, 'organization.create', 'organization', ${id}, 'success')`
+          return created
+        })
+        return json(rows[0], 201)
+      }
+      return json({ error: 'Route not found' }, 404)
+    } catch (error) {
+      console.error('Core API request failed', error instanceof Error ? error.message : 'Unknown error')
+      return json({ error: 'Internal server error' }, 500)
+    }
+  },
+}
+
