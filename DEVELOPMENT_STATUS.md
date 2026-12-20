@@ -27,3 +27,5 @@ Supabase connection helper: Implemented; PowerShell syntax checked. Live read-on
 ## Increment toward 0.2.0-alpha
 
 Migration 0004 enforces matching entitlement plan/product; archived organizations are denied. Integration coverage added; CI validation pending. Hosted Supabase migrations 0001–0004 were applied and verified; API deployment remains pending. Next: reproducible dependencies, verified migration runner, invitation hardening, then product administration, Stripe test mode and BYOK.
+
+Invitation acceptance now checks the organization is active under a row lock; archived organizations reject creation and acceptance. GitHub Actions run 50563548913 passed migrations, typecheck, build, invitation integration and other checks. This API change is not deployed; the hosted database remains at migrations 0001–0004.
