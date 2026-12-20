@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Inject, Injectable, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Inject, Injectable, Param, Post, Req, UseGuards } from '@nestjs/common';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
@@ -75,6 +75,36 @@ export class InvitationsService {
     finally { client.release(); }
   }
 
+  async revoke(identity: Identity, organizationId: string, invitationId: string) {
+    if (!uuid.safeParse(organizationId).success || !uuid.safeParse(invitationId).success) throw new BadRequestException('Invalid invitation reference');
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const invitation = await client.query(
+        `SELECT role,accepted_at,revoked_at FROM core.organization_invitations
+         WHERE id=$1 AND organization_id=$2 FOR UPDATE`, [invitationId, organizationId]);
+      const actor = await client.query(
+        `SELECT u.id,m.role FROM core.user_references u
+         JOIN core.organization_members m ON m.user_id=u.id
+         JOIN core.organizations o ON o.id=m.organization_id
+         WHERE u.identity_issuer=$1 AND u.identity_subject=$2 AND m.organization_id=$3
+           AND o.archived_at IS NULL FOR SHARE OF m`,
+        [identity.issuer, identity.subject, organizationId]);
+      const role = actor.rows[0]?.role as string | undefined;
+      const invitedRole = invitation.rows[0]?.role as string | undefined;
+      if (!role || !invitedRole || !hasPermission(role, 'members:invite') || !mayInviteRole(role, invitedRole)) throw new ForbiddenException();
+      if (invitation.rows[0].accepted_at || invitation.rows[0].revoked_at) throw new ConflictException('Invitation is no longer pending');
+      await client.query('UPDATE core.organization_invitations SET revoked_at=now() WHERE id=$1', [invitationId]);
+      await client.query(
+        `INSERT INTO core.audit_logs(organization_id,actor_id,action,resource_type,resource_id,outcome)
+         VALUES ($1,$2,'organization.member.invitation.revoke','invitation',$3,'success')`,
+        [organizationId, actor.rows[0].id, invitationId]);
+      await client.query('COMMIT');
+      return { invitationId, revoked: true };
+    } catch (error) { await client.query('ROLLBACK'); throw error; }
+    finally { client.release(); }
+  }
+
   private async resolveUser(client: PoolClient, identity: Identity): Promise<string> {
     const result = await client.query(
       `INSERT INTO core.user_references(id,identity_issuer,identity_subject) VALUES ($1,$2,$3)
@@ -93,5 +123,8 @@ export class InvitationsController {
   }
   @Post('invitations/accept') accept(@Req() request: IdentityRequest, @Body() body: unknown) {
     return this.invitations.accept(request.identity!, body);
+  }
+  @Delete('organizations/:id/invitations/:invitationId') revoke(@Req() request: IdentityRequest, @Param('id') id: string, @Param('invitationId') invitationId: string) {
+    return this.invitations.revoke(request.identity!, id, invitationId);
   }
 }
