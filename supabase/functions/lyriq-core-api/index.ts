@@ -102,7 +102,7 @@ export default {
       }
 
       if (request.method === 'GET' && path === '/v1/billing/plans') {
-        const rows = await sql`SELECT p.slug AS product, p.name AS product_name,
+        const rows = await sql`SELECT bp.id AS price_id, p.slug AS product, p.name AS product_name,
             pv.code AS plan, pv.version, pv.features,
             bp.currency, bp.unit_amount, bp.interval
           FROM core.billing_prices bp
