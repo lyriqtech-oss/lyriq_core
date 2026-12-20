@@ -97,7 +97,7 @@ export class OrganizationsService {
         : await client.query('UPDATE core.organizations SET name=$2 WHERE id=$1 RETURNING id,name', [organizationId, name]);
       await client.query(
         `INSERT INTO core.audit_logs(organization_id,actor_id,action,resource_type,resource_id,outcome)
-         VALUES ($1,$2,$3,'organization',$1,'success')`, [organizationId, actor.rows[0].id, action]);
+         VALUES ($1,$2,$3,'organization',$1::text,'success')`, [organizationId, actor.rows[0].id, action]);
       await client.query('COMMIT');
       return result.rows[0];
     } catch (error) { await client.query('ROLLBACK'); throw error; }
