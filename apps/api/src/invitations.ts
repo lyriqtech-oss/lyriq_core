@@ -57,6 +57,10 @@ export class InvitationsService {
          FOR UPDATE`, [hash]);
       if (!invitation.rowCount) throw new BadRequestException('Invitation is invalid or expired');
       const row = invitation.rows[0];
+      const organization = await client.query(
+        'SELECT 1 FROM core.organizations WHERE id=$1 AND archived_at IS NULL FOR SHARE',
+        [row.organization_id]);
+      if (!organization.rowCount) throw new BadRequestException('Invitation is invalid or expired');
       const userId = await this.resolveUser(client, identity);
       const existing = await client.query('SELECT 1 FROM core.organization_members WHERE organization_id=$1 AND user_id=$2', [row.organization_id, userId]);
       if (existing.rowCount) throw new ConflictException('Already a member');
@@ -91,4 +95,3 @@ export class InvitationsController {
     return this.invitations.accept(request.identity!, body);
   }
 }
-
