@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, Inject, Injectable, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Inject, Injectable, Param, Patch, Post, Req, UseGuards } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
@@ -10,6 +10,7 @@ const createOrganization = z.object({
   name: z.string().trim().min(1).max(160),
   kind: z.enum(['personal', 'team', 'business', 'education', 'enterprise']),
 }).strict();
+const updateOrganization = z.object({ name: z.string().trim().min(1).max(160) }).strict();
 
 @Injectable()
 export class OrganizationsService {
@@ -68,6 +69,41 @@ export class OrganizationsService {
     return result.rows;
   }
 
+  async update(identity: { issuer: string; subject: string }, organizationId: string, input: unknown) {
+    const parsed = updateOrganization.safeParse(input);
+    if (!z.string().uuid().safeParse(organizationId).success || !parsed.success) throw new BadRequestException('Invalid organization update');
+    return this.mutate(identity, organizationId, 'organization.update', parsed.data.name);
+  }
+
+  async archive(identity: { issuer: string; subject: string }, organizationId: string) {
+    if (!z.string().uuid().safeParse(organizationId).success) throw new BadRequestException('Invalid organization ID');
+    return this.mutate(identity, organizationId, 'organization.archive');
+  }
+
+  private async mutate(identity: { issuer: string; subject: string }, organizationId: string, action: string, name?: string) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const actor = await client.query(
+        `SELECT u.id, m.role FROM core.organizations o
+         JOIN core.organization_members m ON m.organization_id=o.id
+         JOIN core.user_references u ON u.id=m.user_id
+         WHERE o.id=$1 AND o.archived_at IS NULL AND u.identity_issuer=$2 AND u.identity_subject=$3
+         FOR UPDATE OF o`, [organizationId, identity.issuer, identity.subject]);
+      const role = actor.rows[0]?.role as string | undefined;
+      if (!role || (name === undefined ? role !== 'owner' : !hasPermission(role, 'organizations:manage'))) throw new ForbiddenException();
+      const result = name === undefined
+        ? await client.query('UPDATE core.organizations SET archived_at=now() WHERE id=$1 RETURNING id,archived_at', [organizationId])
+        : await client.query('UPDATE core.organizations SET name=$2 WHERE id=$1 RETURNING id,name', [organizationId, name]);
+      await client.query(
+        `INSERT INTO core.audit_logs(organization_id,actor_id,action,resource_type,resource_id,outcome)
+         VALUES ($1,$2,$3,'organization',$1,'success')`, [organizationId, actor.rows[0].id, action]);
+      await client.query('COMMIT');
+      return result.rows[0];
+    } catch (error) { await client.query('ROLLBACK'); throw error; }
+    finally { client.release(); }
+  }
+
   private async resolveUser(client: PoolClient, identity: { issuer: string; subject: string }): Promise<string> {
     const id = randomUUID();
     const result = await client.query(
@@ -87,4 +123,6 @@ export class OrganizationsController {
   @Get(':id') get(@Req() request: IdentityRequest, @Param('id') id: string) { return this.organizations.get(request.identity!, id); }
   @Get(':id/members') members(@Req() request: IdentityRequest, @Param('id') id: string) { return this.organizations.members(request.identity!, id); }
   @Post() create(@Req() request: IdentityRequest, @Body() body: unknown) { return this.organizations.create(request.identity!, body); }
+  @Patch(':id') update(@Req() request: IdentityRequest, @Param('id') id: string, @Body() body: unknown) { return this.organizations.update(request.identity!, id, body); }
+  @Post(':id/archive') archive(@Req() request: IdentityRequest, @Param('id') id: string) { return this.organizations.archive(request.identity!, id); }
 }
