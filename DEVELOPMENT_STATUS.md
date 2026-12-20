@@ -20,10 +20,10 @@ Version: 0.1.0-alpha · F0 in progress
 | BYOK, billing, runtime | Deferred | None |
 | Dependency lockfile | Blocked | Local registry unavailable; export through CI logs rejected by automatic review |
 
-No production deployment or Supabase mutation has been performed.
+Hosted Supabase schema was initialized on 2026-12-19 after explicit authorization. Migrations 0001 through 0004 verified in core.schema_migrations; 9 core tables and both entitlement integrity constraints confirmed. All 9 core tables have RLS enabled. No API deployment has been performed.
 
 Supabase connection helper: Implemented; PowerShell syntax checked. Live read-only connection and hosted migrations pending user-run verification.
 
 ## Increment toward 0.2.0-alpha
 
-Migration 0004 enforces matching entitlement plan/product; archived organizations are denied. Integration coverage added; CI validation pending. Hosted Supabase has not been modified. Next: reproducible dependencies, verified migration runner, invitation hardening, then product administration, Stripe test mode and BYOK.
+Migration 0004 enforces matching entitlement plan/product; archived organizations are denied. Integration coverage added; CI validation pending. Hosted Supabase migrations 0001–0004 were applied and verified; API deployment remains pending. Next: reproducible dependencies, verified migration runner, invitation hardening, then product administration, Stripe test mode and BYOK.
