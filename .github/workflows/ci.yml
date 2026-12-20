@@ -38,6 +38,10 @@ jobs:
           for file in db/migrations/*.sql; do
             PGPASSWORD=lyriq_ci_only psql -v ON_ERROR_STOP=1 -h localhost -U lyriq -d lyriq_core -f "$file"
           done
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno check supabase/functions/lyriq-core-api/index.ts
       - run: corepack pnpm typecheck
       - run: corepack pnpm build
       - name: Build deployable API container
