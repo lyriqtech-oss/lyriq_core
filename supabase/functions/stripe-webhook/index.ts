@@ -26,7 +26,9 @@ export default {
     try {
       if (!['customer.subscription.created', 'customer.subscription.updated', 'customer.subscription.deleted'].includes(event.type))
         return Response.json({ received: true })
-      const subscription = event.data.object as Stripe.Subscription
+      // Stripe can deliver snapshots out of order. Read the current subscription
+      // after validating the event rather than trusting an older event snapshot.
+      const subscription = await stripe.subscriptions.retrieve((event.data.object as Stripe.Subscription).id)
       if (typeof subscription.customer !== 'string' || subscription.items.data.length !== 1)
         return Response.json({ error: 'Unsupported subscription structure' }, { status: 422 })
       const item = subscription.items.data[0]
