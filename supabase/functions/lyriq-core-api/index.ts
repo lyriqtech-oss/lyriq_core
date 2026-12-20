@@ -8,6 +8,19 @@ const sql = databaseUrl ? postgres(databaseUrl, { max: 1, prepare: false }) : nu
 
 const json = (body: unknown, status = 200) => Response.json(body, { status })
 const slugPattern = /^[a-z0-9]+(-[a-z0-9]+)*$/
+const stripeKey = Deno.env.get('STRIPE_SECRET_KEY')
+const returnOrigins = (Deno.env.get('CORE_BILLING_RETURN_ORIGINS') || '').split(',').map(s => s.trim()).filter(Boolean)
+
+async function stripePost(path: string, fields: Record<string, string>, idempotencyKey: string) {
+  if (!stripeKey) throw new Error('Stripe is not configured')
+  const response = await fetch(`https://api.stripe.com/v1/${path}`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${stripeKey}`, 'content-type': 'application/x-www-form-urlencoded', 'Idempotency-Key': idempotencyKey },
+    body: new URLSearchParams(fields),
+  })
+  if (!response.ok) throw new Error(`Stripe API returned ${response.status}`)
+  return await response.json() as { id: string; url: string }
+}
 
 export default {
   async fetch(request: Request) {
@@ -30,6 +43,63 @@ export default {
       if (error || !data.user) return json({ error: 'Unauthorized' }, 401)
       const issuer = `${supabaseUrl.replace(/\/$/, '')}/auth/v1`
       const subject = data.user.id
+
+      const checkoutMatch = path.match(/^\/v1\/organizations\/([0-9a-f-]{36})\/billing\/(checkout|portal)$/)
+      if (request.method === 'POST' && checkoutMatch) {
+        if (!stripeKey || !returnOrigins.length) return json({ error: 'Billing is not configured' }, 503)
+        const [ , organizationId, action ] = checkoutMatch
+        const key = request.headers.get('idempotency-key')
+        if (!key || !/^[a-zA-Z0-9_-]{16,100}$/.test(key)) return json({ error: 'Idempotency-Key required' }, 400)
+        let input: { priceId?: unknown; returnOrigin?: unknown }
+        try { input = await request.json() } catch { return json({ error: 'Invalid JSON' }, 400) }
+        if (!input || typeof input !== 'object' || typeof input.returnOrigin !== 'string'
+          || !returnOrigins.includes(input.returnOrigin)) return json({ error: 'Invalid return origin' }, 400)
+        const authorized = await sql`SELECT o.id FROM core.organizations o
+          JOIN core.organization_members m ON m.organization_id = o.id
+          JOIN core.user_references u ON u.id = m.user_id
+          WHERE o.id = ${organizationId} AND o.archived_at IS NULL
+            AND m.role IN ('owner', 'admin', 'billing_manager')
+            AND u.identity_issuer = ${issuer} AND u.identity_subject = ${subject}`
+        if (!authorized.length) return json({ error: 'Forbidden' }, 403)
+
+        let providerPriceId: string | null = null
+        if (action === 'checkout') {
+          if (typeof input.priceId !== 'string' || !/^[0-9a-f-]{36}$/.test(input.priceId))
+            return json({ error: 'Invalid price' }, 400)
+          const prices = await sql`SELECT provider_price_id FROM core.billing_prices WHERE id = ${input.priceId}
+            AND provider = 'stripe' AND active = true`
+          if (!prices.length) return json({ error: 'Price not found' }, 404)
+          providerPriceId = prices[0].provider_price_id as string
+        }
+
+        let customer = await sql`SELECT provider_customer_id FROM core.billing_customers
+          WHERE organization_id = ${organizationId} AND provider = 'stripe'`
+        if (!customer.length && action === 'portal') return json({ error: 'No billing customer' }, 404)
+        if (!customer.length) {
+          const created = await stripePost('customers', { 'metadata[lyriq_organization_id]': organizationId }, `customer-${organizationId}`)
+          customer = await sql`INSERT INTO core.billing_customers(id, organization_id, provider, provider_customer_id)
+            VALUES (${crypto.randomUUID()}, ${organizationId}, 'stripe', ${created.id})
+            ON CONFLICT (organization_id) DO UPDATE SET organization_id = EXCLUDED.organization_id
+            RETURNING provider_customer_id`
+        }
+        const customerId = customer[0].provider_customer_id as string
+        if (action === 'portal') {
+          const portal = await stripePost('billing_portal/sessions', {
+            customer: customerId, return_url: `${input.returnOrigin}/billing`,
+          }, `portal-${organizationId}-${key}`)
+          return json({ url: portal.url })
+        }
+        const session = await stripePost('checkout/sessions', {
+          mode: 'subscription', customer: customerId,
+          'line_items[0][price]': providerPriceId!,
+          'line_items[0][quantity]': '1',
+          client_reference_id: organizationId,
+          'subscription_data[metadata][lyriq_organization_id]': organizationId,
+          success_url: `${input.returnOrigin}/billing?session_id={CHECKOUT_SESSION_ID}`,
+          cancel_url: `${input.returnOrigin}/billing`,
+        }, `checkout-${organizationId}-${key}`)
+        return json({ url: session.url })
+      }
 
       if (request.method === 'GET' && path === '/v1/billing/plans') {
         const rows = await sql`SELECT p.slug AS product, p.name AS product_name,
