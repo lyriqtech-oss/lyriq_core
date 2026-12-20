@@ -42,6 +42,18 @@ jobs:
       - run: corepack pnpm build
       - name: Build deployable API container
         run: docker build -f apps/api/Dockerfile -t lyriq-core-api:ci .
+      - name: Check API container readiness
+        run: |
+          docker run -d --name lyriq-core-api-ci --network host \
+            -e DATABASE_URL="$DATABASE_URL" -e SUPABASE_URL="$SUPABASE_URL" \
+            lyriq-core-api:ci
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent http://127.0.0.1:4000/health/ready; then exit 0; fi
+            sleep 1
+          done
+          docker logs lyriq-core-api-ci
+          exit 1
+      - run: docker stop lyriq-core-api-ci
       - name: Verify tenant isolation
         run: node apps/api/test/entitlements.integration.cjs
       - name: Verify identity tokens
