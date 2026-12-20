@@ -31,3 +31,5 @@ Migration 0004 enforces matching entitlement plan/product; archived organization
 Invitation acceptance now checks the organization is active under a row lock; archived organizations reject creation and acceptance. GitHub Actions run 50563548913 passed migrations, typecheck, build, invitation integration and other checks. This API change is not deployed; the hosted database remains at migrations 0001–0004.
 
 Organization name updates (owner/admin) and owner-only archival are implemented with transaction-scoped authorization and audit. GitHub Actions run 50564141061 passed the new integration test and all prior checks. The API is not yet deployed; these routes are not live on Supabase.
+
+Invitation revocation is implemented at DELETE /v1/organizations/:id/invitations/:invitationId, with role scope checks, row locking, replay denial and audit. GitHub Actions run 50654773974 passed. API deployment remains pending.
