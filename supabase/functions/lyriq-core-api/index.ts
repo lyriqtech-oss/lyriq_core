@@ -31,6 +31,38 @@ export default {
       const issuer = `${supabaseUrl.replace(/\/$/, '')}/auth/v1`
       const subject = data.user.id
 
+      if (request.method === 'GET' && path === '/v1/billing/plans') {
+        const rows = await sql`SELECT p.slug AS product, p.name AS product_name,
+            pv.code AS plan, pv.version, pv.features,
+            bp.currency, bp.unit_amount, bp.interval
+          FROM core.billing_prices bp
+          JOIN core.plan_versions pv ON pv.id = bp.plan_version_id
+          JOIN core.products p ON p.id = pv.product_id
+          WHERE bp.active = true AND p.state NOT IN ('disabled', 'deprecated')
+          ORDER BY p.slug, pv.code, bp.currency, bp.interval LIMIT 200`
+        return json(rows)
+      }
+
+      const billingMatch = path.match(/^\/v1\/organizations\/([0-9a-f-]{36})\/billing\/subscriptions$/)
+      if (request.method === 'GET' && billingMatch) {
+        const organizationId = billingMatch[1]
+        const rows = await sql`SELECT s.id, s.status, s.current_period_end,
+            s.cancel_at_period_end, p.slug AS product, pv.code AS plan,
+            bp.currency, bp.unit_amount, bp.interval
+          FROM core.subscriptions s
+          JOIN core.organizations o ON o.id = s.organization_id AND o.archived_at IS NULL
+          JOIN core.organization_members m ON m.organization_id = o.id
+          JOIN core.user_references u ON u.id = m.user_id
+          JOIN core.billing_prices bp ON bp.id = s.billing_price_id
+          JOIN core.plan_versions pv ON pv.id = bp.plan_version_id
+          JOIN core.products p ON p.id = pv.product_id
+          WHERE o.id = ${organizationId} AND u.identity_issuer = ${issuer}
+            AND u.identity_subject = ${subject}
+            AND m.role IN ('owner', 'admin', 'billing_manager')
+          ORDER BY s.created_at DESC LIMIT 100`
+        return json(rows)
+      }
+
       if (request.method === 'GET' && path === '/v1/organizations') {
         const rows = await sql`SELECT o.id, o.slug, o.name, o.kind, m.role
           FROM core.organizations o
