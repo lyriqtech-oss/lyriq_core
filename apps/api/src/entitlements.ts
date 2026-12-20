@@ -20,6 +20,7 @@ export class EntitlementsService {
       `SELECT pv.features -> $4 AS feature_value
        FROM core.organization_members m
        JOIN core.user_references u ON u.id = m.user_id
+       JOIN core.organizations o ON o.id = m.organization_id AND o.archived_at IS NULL
        JOIN core.entitlements e ON e.organization_id = m.organization_id
        JOIN core.products p ON p.id = e.product_id
        JOIN core.plan_versions pv ON pv.id = e.plan_version_id AND pv.product_id = p.id
