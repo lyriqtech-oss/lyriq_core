@@ -1,0 +1,3 @@
+[functions.lyriq-core-api]
+verify_jwt = true
+
