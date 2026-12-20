@@ -43,6 +43,8 @@ jobs:
           deno-version: v2.x
       - run: deno check index.ts
         working-directory: supabase/functions/lyriq-core-api
+      - run: deno check index.ts
+        working-directory: supabase/functions/stripe-webhook
       - run: corepack pnpm typecheck
       - run: corepack pnpm build
       - name: Build deployable API container
