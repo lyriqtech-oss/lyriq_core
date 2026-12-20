@@ -39,6 +39,8 @@ jobs:
           done
       - run: corepack pnpm typecheck
       - run: corepack pnpm build
+      - name: Build deployable API container
+        run: docker build -f apps/api/Dockerfile -t lyriq-core-api:ci .
       - name: Verify tenant isolation
         run: node apps/api/test/entitlements.integration.cjs
       - name: Verify identity tokens
