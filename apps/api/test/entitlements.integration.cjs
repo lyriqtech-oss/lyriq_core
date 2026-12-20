@@ -21,6 +21,19 @@ test('entitlements never cross organization membership', async () => {
     assert.deepEqual(await service.check({ issuer: 'https://issuer.test', subject: 'owner' }, input), { allowed: true, value: true });
     assert.deepEqual(await service.check({ issuer: 'https://issuer.test', subject: 'outsider' }, input), { allowed: false, value: null });
     assert.deepEqual(await service.check({ issuer: 'https://issuer.test', subject: 'owner' }, { ...input, organizationId: otherOrganization }), { allowed: false, value: null });
+    await pool.query('UPDATE core.organizations SET archived_at=now() WHERE id=$1', [organization]);
+    assert.deepEqual(await service.check({ issuer: 'https://issuer.test', subject: 'owner' }, input), { allowed: false, value: null });
+    await pool.query('UPDATE core.organizations SET archived_at=NULL WHERE id=$1', [organization]);
+    const anotherProduct = randomUUID();
+    await pool.query("INSERT INTO core.products(id,slug,name,state) VALUES ($1,$2,'Other Product','alpha')", [anotherProduct, `test-${anotherProduct}`]);
+    try {
+      await assert.rejects(
+        pool.query('INSERT INTO core.entitlements(id,organization_id,product_id,plan_version_id) VALUES ($1,$2,$3,$4)', [randomUUID(), organization, anotherProduct, plan]),
+        { code: '23503' },
+      );
+    } finally {
+      await pool.query('DELETE FROM core.products WHERE id=$1', [anotherProduct]);
+    }
   } finally {
     await pool.query('DELETE FROM core.entitlements WHERE id=$1', [entitlement]);
     await pool.query('DELETE FROM core.plan_versions WHERE id=$1', [plan]);
