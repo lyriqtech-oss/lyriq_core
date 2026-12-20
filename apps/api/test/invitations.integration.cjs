@@ -17,10 +17,16 @@ test('invitations require a permitted member and can be accepted once', async ()
     await pool.query("INSERT INTO core.organizations(id,slug,name,kind,owner_id) VALUES ($1,$2,'Test','team',$3)", [organizationId, `test-${organizationId}`, ownerId]);
     await pool.query("INSERT INTO core.organization_members(organization_id,user_id,role) VALUES ($1,$2,'owner')", [organizationId, ownerId]);
     await assert.rejects(service.create(outsider, organizationId, { role: 'admin' }));
+    const revocable = await service.create(owner, organizationId, { role: 'member' });
+    await assert.rejects(service.revoke(outsider, organizationId, revocable.id));
+    assert.deepEqual(await service.revoke(owner, organizationId, revocable.id), { invitationId: revocable.id, revoked: true });
+    await assert.rejects(service.accept({ issuer, subject: 'revoked' }, { token: revocable.token }));
+    await assert.rejects(service.revoke(owner, organizationId, revocable.id));
     await assert.rejects(service.create(owner, organizationId, { role: 'owner' }));
     const invite = await service.create(owner, organizationId, { role: 'member' });
     assert.equal(invite.token.length, 43);
     assert.deepEqual(await service.accept(outsider, { token: invite.token }), { organizationId, role: 'member' });
+    await assert.rejects(service.revoke(owner, organizationId, invite.id));
     await assert.rejects(service.accept({ issuer, subject: 'other' }, { token: invite.token }));
     await assert.rejects(service.create(outsider, organizationId, { role: 'admin' }));
     const pending = await service.create(owner, organizationId, { role: 'viewer' });
