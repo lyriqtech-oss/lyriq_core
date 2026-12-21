@@ -38,6 +38,10 @@ jobs:
           for file in db/migrations/*.sql; do
             PGPASSWORD=lyriq_ci_only psql -v ON_ERROR_STOP=1 -h localhost -U lyriq -d lyriq_core -f "$file"
           done
+      - name: Verify product catalog
+        run: |
+          result=$(PGPASSWORD=lyriq_ci_only psql -At -h localhost -U lyriq -d lyriq_core -c "SELECT count(*) FROM core.products WHERE state = 'planned' AND category <> ''")
+          test "$result" -ge 29
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x

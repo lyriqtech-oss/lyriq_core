@@ -6,6 +6,8 @@ Version 0.2.0-alpha (development). The Supabase Edge API currently hosts only a 
 
 The Edge Function `lyriq-core-api` has health, organization and billing routes. The Phase 2 source adds `POST /v1/organizations/:id/entitlements/check` with a Supabase Auth bearer token and JSON body `{ "product": "agent-center", "feature": "agents" }`. It returns `{ "allowed": false, "value": null }` when no valid right exists. A client must deny premium access whenever the request fails or `allowed` is not true. This route is pending deployment and live verification.
 
+The versioned [Edge API contract](docs/openapi/core-v1.yaml) lists implemented routes. Migration `0008_product_catalog.sql` seeds ecosystem products as `planned`; a catalog entry does not imply commercial availability. The new `GET /v1/products` route lists catalog entries to authenticated callers after deployment.
+
 Billing Checkout requires a configured `sk_test_` secret, an `Idempotency-Key`, a registered price UUID, and an exact origin in `CORE_BILLING_RETURN_ORIGINS`. No commercial prices are hardcoded. [Edge deployment details](docs/supabase-edge.md).
 
 ## Development and CI

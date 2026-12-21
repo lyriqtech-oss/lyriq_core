@@ -1,0 +1,171 @@
+openapi: 3.1.0
+info:
+  title: Lyriq Core Edge API
+  version: 0.2.0-alpha
+  description: Contract for the hosted Edge API source. Deployment and live verification are tracked separately.
+servers:
+  - url: https://qttllbedjynshqvbgozj.supabase.co/functions/v1/lyriq-core-api
+security:
+  - SupabaseBearer: []
+paths:
+  /health/live:
+    get:
+      security: []
+      responses:
+        '200': { description: Function process is responding }
+  /health/ready:
+    get:
+      security: []
+      responses:
+        '200': { description: Core schema is present }
+        '503': { description: Core is not configured or schema is incomplete }
+  /v1/products:
+    get:
+      summary: List catalog entries, including planned products
+      responses:
+        '200':
+          description: Product catalog
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Product' }
+        '401': { description: Unauthorized }
+  /v1/billing/plans:
+    get:
+      summary: List registered active Stripe prices
+      responses:
+        '200': { description: Price catalog; may be empty until configured }
+        '401': { description: Unauthorized }
+  /v1/organizations:
+    get:
+      summary: List the authenticated user's organizations
+      responses:
+        '200': { description: Membership-scoped organizations }
+        '401': { description: Unauthorized }
+    post:
+      summary: Create an organization owned by the authenticated user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [slug, name, kind]
+              properties:
+                slug: { type: string, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$' }
+                name: { type: string, minLength: 1, maxLength: 160 }
+                kind: { type: string, enum: [personal, team, business, education, enterprise] }
+      responses:
+        '201': { description: Organization created }
+        '400': { description: Invalid input }
+        '401': { description: Unauthorized }
+  /v1/organizations/{organizationId}/entitlements/check:
+    post:
+      summary: Check a feature for a member; deny premium access on any failure
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [product, feature]
+              properties:
+                product: { type: string, example: agent-center }
+                feature: { type: string, example: agent.create }
+      responses:
+        '200':
+          description: Decision; allowed is false without a valid entitlement
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [allowed, value]
+                properties:
+                  allowed: { type: boolean }
+                  value: { type: [boolean, number, string, 'null'] }
+        '400': { description: Invalid request }
+        '401': { description: Unauthorized }
+  /v1/organizations/{organizationId}/billing/subscriptions:
+    get:
+      summary: List subscriptions for owner, admin or billing manager
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+      responses:
+        '200': { description: Organization subscriptions }
+        '401': { description: Unauthorized }
+  /v1/organizations/{organizationId}/billing/checkout:
+    post:
+      summary: Create a Stripe test subscription Checkout session
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [priceId, returnOrigin]
+              properties:
+                priceId: { type: string, format: uuid }
+                returnOrigin: { type: string, format: uri }
+      responses:
+        '200': { description: Stripe test Checkout URL }
+        '400': { description: Invalid input or origin }
+        '401': { description: Unauthorized }
+        '403': { description: Insufficient organization role }
+        '503': { description: Test billing is not configured }
+  /v1/organizations/{organizationId}/billing/portal:
+    post:
+      summary: Create a Stripe test Customer Portal session
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [returnOrigin]
+              properties:
+                returnOrigin: { type: string, format: uri }
+      responses:
+        '200': { description: Stripe test Customer Portal URL }
+        '401': { description: Unauthorized }
+        '403': { description: Insufficient organization role }
+        '503': { description: Test billing is not configured }
+components:
+  securitySchemes:
+    SupabaseBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    OrganizationId:
+      name: organizationId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, pattern: '^[a-zA-Z0-9_-]{16,100}$' }
+  schemas:
+    Product:
+      type: object
+      required: [id, slug, name, category, state, metadata]
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string }
+        name: { type: string }
+        description: { type: string }
+        category: { type: string }
+        state: { type: string, enum: [planned, development, alpha, beta, production, maintenance, deprecated] }
+        metadata: { type: object }

@@ -113,6 +113,12 @@ export default {
         return json(rows)
       }
 
+      if (request.method === 'GET' && path === '/v1/products') {
+        const rows = await sql`SELECT id, slug, name, description, category, state, metadata
+          FROM core.products WHERE state <> 'disabled' ORDER BY name LIMIT 100`
+        return json(rows)
+      }
+
       const entitlementMatch = path.match(/^\/v1\/organizations\/([0-9a-f-]{36})\/entitlements\/check$/)
       if (request.method === 'POST' && entitlementMatch) {
         let input: { product?: unknown; feature?: unknown }

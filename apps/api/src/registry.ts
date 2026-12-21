@@ -6,13 +6,13 @@ export class RegistryService {
   constructor(@Inject('PG_POOL') private readonly pool: Pool) {}
   async list() {
     const result = await this.pool.query(
-      `SELECT id, slug, name, description, state FROM core.products
+      `SELECT id, slug, name, description, state, category, metadata FROM core.products
        WHERE state <> 'disabled' ORDER BY name ASC LIMIT 100`);
     return result.rows;
   }
   async get(slug: string) {
     const result = await this.pool.query(
-      `SELECT id, slug, name, description, state FROM core.products
+      `SELECT id, slug, name, description, state, category, metadata FROM core.products
        WHERE slug = $1 AND state <> 'disabled'`, [slug]);
     return result.rows[0] ?? null;
   }

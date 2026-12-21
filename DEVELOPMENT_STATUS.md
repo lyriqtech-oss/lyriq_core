@@ -19,6 +19,7 @@ Version: 0.2.0-alpha · Phase 2 in progress (source version; hosted deployment r
 - Checkout and the webhook now require a Stripe `sk_test_` key. Checkout also requires an explicit `CORE_BILLING_RETURN_ORIGINS` allowlist.
 - Added a subscription-state regression scenario to the tenant integration test and a committed pnpm lockfile; CI installs with `--frozen-lockfile`. GitHub Actions run 50714459144 passed Edge typechecks, application typecheck/build, Docker readiness, tenant isolation and all existing integration checks.
 - These changes are source changes only. No Phase 2 Edge deployment or Stripe end-to-end payment was verified yet.
+- An additive migration `0008_product_catalog.sql` registers the 29 requested products in the planned state and adds category and metadata. The Edge and NestJS registries expose them. The Edge API contract is versioned in `docs/openapi/core-v1.yaml`. These additions await CI and hosted migration/deployment.
 
 ## Blocking work and risk
 
