@@ -32,7 +32,7 @@ jobs:
         with:
           node-version: '24'
       - run: corepack enable
-      - run: corepack pnpm install --no-frozen-lockfile
+      - run: corepack pnpm install --frozen-lockfile
       - name: Apply migrations
         run: |
           for file in db/migrations/*.sql; do

@@ -46,7 +46,7 @@ export default {
 
       const checkoutMatch = path.match(/^\/v1\/organizations\/([0-9a-f-]{36})\/billing\/(checkout|portal)$/)
       if (request.method === 'POST' && checkoutMatch) {
-        if (!stripeKey || !returnOrigins.length) return json({ error: 'Billing is not configured' }, 503)
+        if (!stripeKey?.startsWith('sk_test_') || !returnOrigins.length) return json({ error: 'Test billing is not configured' }, 503)
         const [ , organizationId, action ] = checkoutMatch
         const key = request.headers.get('idempotency-key')
         if (!key || !/^[a-zA-Z0-9_-]{16,100}$/.test(key)) return json({ error: 'Idempotency-Key required' }, 400)
@@ -111,6 +111,33 @@ export default {
           WHERE bp.active = true AND p.state NOT IN ('disabled', 'deprecated')
           ORDER BY p.slug, pv.code, bp.currency, bp.interval LIMIT 200`
         return json(rows)
+      }
+
+      const entitlementMatch = path.match(/^\/v1\/organizations\/([0-9a-f-]{36})\/entitlements\/check$/)
+      if (request.method === 'POST' && entitlementMatch) {
+        let input: { product?: unknown; feature?: unknown }
+        try { input = await request.json() } catch { return json({ error: 'Invalid JSON' }, 400) }
+        if (!input || typeof input !== 'object' || Array.isArray(input)
+          || typeof input.product !== 'string' || input.product.length > 80 || !slugPattern.test(input.product)
+          || typeof input.feature !== 'string' || input.feature.length > 100
+          || !/^[a-z][a-z0-9._-]*$/.test(input.feature)) return json({ error: 'Invalid entitlement input' }, 400)
+        const rows = await sql`SELECT pv.features -> ${input.feature} AS feature_value
+          FROM core.organization_members m
+          JOIN core.user_references u ON u.id = m.user_id
+          JOIN core.organizations o ON o.id = m.organization_id AND o.archived_at IS NULL
+          JOIN core.entitlements e ON e.organization_id = o.id
+          JOIN core.products p ON p.id = e.product_id
+          JOIN core.plan_versions pv ON pv.id = e.plan_version_id AND pv.product_id = p.id
+          LEFT JOIN core.subscriptions s ON s.id = e.subscription_id AND s.organization_id = o.id
+          WHERE o.id = ${entitlementMatch[1]} AND u.identity_issuer = ${issuer}
+            AND u.identity_subject = ${subject} AND p.slug = ${input.product} AND p.state <> 'disabled'
+            AND e.valid_from <= now() AND (e.valid_until IS NULL OR e.valid_until > now())
+            AND (e.subscription_id IS NULL OR
+              (s.status IN ('active', 'trialing') AND
+               (s.current_period_end IS NULL OR s.current_period_end > now())))
+          ORDER BY e.valid_from DESC LIMIT 1`
+        const value: unknown = rows[0]?.feature_value ?? null
+        return json({ allowed: value === true || (typeof value === 'number' && value > 0), value })
       }
 
       const billingMatch = path.match(/^\/v1\/organizations\/([0-9a-f-]{36})\/billing\/subscriptions$/)

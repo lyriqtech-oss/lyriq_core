@@ -19,6 +19,17 @@ test('entitlements never cross organization membership', async () => {
     await pool.query('INSERT INTO core.entitlements(id,organization_id,product_id,plan_version_id) VALUES ($1,$2,$3,$4)', [entitlement, organization, product, plan]);
     const input = { organizationId: organization, product: slug, feature: 'agent.create' };
     assert.deepEqual(await service.check({ issuer: 'https://issuer.test', subject: 'owner' }, input), { allowed: true, value: true });
+    const price = randomUUID(), customer = randomUUID(), subscription = randomUUID();
+    await pool.query("INSERT INTO core.billing_prices(id,plan_version_id,provider,provider_price_id,currency,unit_amount,interval) VALUES ($1,$2,'stripe',$3,'BRL',0,'month')", [price, plan, `price_test_${price}`]);
+    await pool.query("INSERT INTO core.billing_customers(id,organization_id,provider,provider_customer_id) VALUES ($1,$2,'stripe',$3)", [customer, organization, `cus_test_${customer}`]);
+    await pool.query("INSERT INTO core.subscriptions(id,organization_id,billing_price_id,provider_subscription_id,status,current_period_end) VALUES ($1,$2,$3,$4,'active',now()+interval '1 day')", [subscription, organization, price, `sub_test_${subscription}`]);
+    await pool.query('UPDATE core.entitlements SET subscription_id=$1 WHERE id=$2', [subscription, entitlement]);
+    assert.deepEqual(await service.check({ issuer: 'https://issuer.test', subject: 'owner' }, input), { allowed: true, value: true });
+    await pool.query("UPDATE core.subscriptions SET status='past_due' WHERE id=$1", [subscription]);
+    assert.deepEqual(await service.check({ issuer: 'https://issuer.test', subject: 'owner' }, input), { allowed: false, value: null });
+    await pool.query("UPDATE core.subscriptions SET status='active', current_period_end=now()-interval '1 second' WHERE id=$1", [subscription]);
+    assert.deepEqual(await service.check({ issuer: 'https://issuer.test', subject: 'owner' }, input), { allowed: false, value: null });
+    await pool.query("UPDATE core.subscriptions SET status='active', current_period_end=now()+interval '1 day' WHERE id=$1", [subscription]);
     assert.deepEqual(await service.check({ issuer: 'https://issuer.test', subject: 'outsider' }, input), { allowed: false, value: null });
     assert.deepEqual(await service.check({ issuer: 'https://issuer.test', subject: 'owner' }, { ...input, organizationId: otherOrganization }), { allowed: false, value: null });
     await pool.query('UPDATE core.organizations SET archived_at=now() WHERE id=$1', [organization]);
@@ -36,6 +47,9 @@ test('entitlements never cross organization membership', async () => {
     }
   } finally {
     await pool.query('DELETE FROM core.entitlements WHERE id=$1', [entitlement]);
+    await pool.query('DELETE FROM core.subscriptions WHERE organization_id=$1', [organization]);
+    await pool.query('DELETE FROM core.billing_customers WHERE organization_id=$1', [organization]);
+    await pool.query('DELETE FROM core.billing_prices WHERE plan_version_id=$1', [plan]);
     await pool.query('DELETE FROM core.plan_versions WHERE id=$1', [plan]);
     await pool.query('DELETE FROM core.products WHERE id=$1', [product]);
     await pool.query('DELETE FROM core.organizations WHERE id IN ($1,$2)', [organization, otherOrganization]);

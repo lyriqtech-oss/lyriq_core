@@ -1,6 +1,6 @@
 # Development status
 
-Version: 0.1.0-alpha · F0 in progress
+Version: 0.2.0-alpha · Phase 2 in progress (source version; hosted deployment remains on prior revision)
 
 | Component | State | Verification |
 | --- | --- | --- |
@@ -12,6 +12,19 @@ Version: 0.1.0-alpha · F0 in progress
 | Stripe event processing | Implemented | Signature verification, duplicate detection, subscription sync and entitlement activation/revocation; CI typecheck passed, real Stripe event test pending |
 | NestJS API, invitations and console | Tested in CI, not hosted | Build and integration suite passed; only the Edge API slice is deployed |
 | BYOK and product administration | Planned | No hosted implementation |
+
+## Phase 2 changes pending deployment
+
+- The Edge API now implements `POST /v1/organizations/:id/entitlements/check` for authenticated members; subscription-backed rights require an active or trialing subscription within its current period. The NestJS entitlement query applies the same rule. A failed check returns `allowed: false`.
+- Checkout and the webhook now require a Stripe `sk_test_` key. Checkout also requires an explicit `CORE_BILLING_RETURN_ORIGINS` allowlist.
+- Added a subscription-state regression scenario to the tenant integration test and a committed pnpm lockfile; CI installs with `--frozen-lockfile`.
+- These changes are source changes only. No Phase 2 Edge deployment or Stripe end-to-end payment was verified yet.
+
+## Blocking work and risk
+
+- Configure official return origins and test Stripe prices, then verify an actual Supabase Auth login and signed Checkout/webhook cycle in test mode.
+- Hosted Edge authorization and entitlements have not been exercised end to end. A local typecheck attempt was blocked by package registry DNS failures in this execution environment; CI must validate the patch.
+- Plans, bundles, AI Gateway, BYOK, SDK, queues, full admin console, and Agent Center integration remain incomplete. Do not treat the Core as commercially ready.
 
 The sandbox webhook destination and two Stripe test secrets are configured in Supabase. Configure `CORE_BILLING_RETURN_ORIGINS` for approved product billing URLs and register recurring Stripe Price IDs in `core.billing_prices`. No product prices, Auth test users, or paying customers exist; an end-to-end checkout and signed event delivery remain unverified. Stripe live account activation is still incomplete. Do not switch to live Stripe credentials before test-mode payment, cancellation, retries and tenant isolation have been verified.
 

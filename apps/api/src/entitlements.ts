@@ -24,9 +24,13 @@ export class EntitlementsService {
        JOIN core.entitlements e ON e.organization_id = m.organization_id
        JOIN core.products p ON p.id = e.product_id
        JOIN core.plan_versions pv ON pv.id = e.plan_version_id AND pv.product_id = p.id
+       LEFT JOIN core.subscriptions s ON s.id = e.subscription_id AND s.organization_id = e.organization_id
        WHERE m.organization_id = $1 AND u.identity_issuer = $2 AND u.identity_subject = $3
          AND p.slug = $5 AND p.state <> 'disabled'
          AND e.valid_from <= now() AND (e.valid_until IS NULL OR e.valid_until > now())
+         AND (e.subscription_id IS NULL OR
+           (s.status IN ('active', 'trialing') AND
+            (s.current_period_end IS NULL OR s.current_period_end > now())))
        ORDER BY e.valid_from DESC LIMIT 1`,
       [organizationId, identity.issuer, identity.subject, feature, product]);
     const value: unknown = result.rows[0]?.feature_value;

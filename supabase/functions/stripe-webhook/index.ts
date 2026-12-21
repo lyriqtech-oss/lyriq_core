@@ -5,7 +5,8 @@ const databaseUrl = Deno.env.get('SUPABASE_DB_URL')
 const stripeKey = Deno.env.get('STRIPE_SECRET_KEY')
 const signingSecret = Deno.env.get('STRIPE_WEBHOOK_SIGNING_SECRET')
 const sql = databaseUrl ? postgres(databaseUrl, { max: 1, prepare: false }) : null
-const stripe = stripeKey ? new Stripe(stripeKey) : null
+// This phase deliberately refuses live credentials in a production-hosted project.
+const stripe = stripeKey?.startsWith('sk_test_') ? new Stripe(stripeKey) : null
 const cryptoProvider = Stripe.createSubtleCryptoProvider()
 
 export default {
