@@ -56,6 +56,15 @@ async function main() {
     assert.equal(subscriptions.status, 200, 'subscription route failed')
     assert.ok(Array.isArray(subscriptions.body), 'subscriptions must be an array')
 
+    const credentials = await call(`/v1/organizations/${organizationId}/byok/credentials`)
+    assert.equal(credentials.status, 200, 'BYOK metadata route failed')
+    assert.ok(Array.isArray(credentials.body), 'BYOK credentials must be an array')
+    for (const credential of credentials.body) {
+      assert.deepEqual(Object.keys(credential).sort(),
+        ['created_at', 'fingerprint', 'provider', 'rotated_at'],
+        'BYOK metadata must not expose a key or ciphertext')
+    }
+
     const denied = await call(`/v1/organizations/${organizationId}/entitlements/check`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },

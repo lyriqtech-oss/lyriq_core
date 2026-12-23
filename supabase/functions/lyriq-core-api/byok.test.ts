@@ -68,7 +68,7 @@ Deno.test('provider failures do not return their response body or credential', a
   equal(result.text, null)
 })
 
-Deno.test('browser preflight and public health response include CORS headers', async () => {
+Deno.test('unlisted browser origins are denied preflight while health remains available', async () => {
   const base = 'https://example.test/functions/v1/lyriq-core-api'
   const preflight = await api.fetch(new Request(`${base}/v1/products`, {
     method: 'OPTIONS',
@@ -78,11 +78,9 @@ Deno.test('browser preflight and public health response include CORS headers', a
       'access-control-request-headers': 'authorization,content-type',
     },
   }))
-  equal(preflight.status, 204)
-  equal(preflight.headers.get('access-control-allow-origin'), '*')
-  if (!preflight.headers.get('access-control-allow-headers')?.includes('idempotency-key'))
-    throw new Error('Billing preflight header missing')
+  equal(preflight.status, 403)
+  equal(preflight.headers.get('access-control-allow-origin'), null)
   const health = await api.fetch(new Request(`${base}/health/live`))
   equal(health.status, 200)
-  equal(health.headers.get('access-control-allow-origin'), '*')
+  equal(health.headers.get('access-control-allow-origin'), null)
 })

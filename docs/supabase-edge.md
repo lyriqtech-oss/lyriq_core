@@ -4,6 +4,8 @@ The Supabase Edge Function at `supabase/functions/lyriq-core-api/index.ts` is th
 
 The hosted slice supports health, catalog, organization, entitlement and test billing routes under `/functions/v1/lyriq-core-api`; see [the Edge API contract](openapi/core-v1.yaml). Other NestJS routes are not yet available through the Edge Function. JWT verification at the gateway stays enabled, including for health routes, and protected routes additionally resolve the user through Supabase Auth.
 
+Browser clients call the Edge API with a Supabase Auth bearer token. Set `CORE_CORS_ALLOWED_ORIGINS` to a comma-separated list of exact HTTPS origins for each product, such as `https://app.example.com`. Explicit `http://localhost` or `http://127.0.0.1` origins are allowed for local development. The setting is empty by default, so unlisted browser origins receive 403 on `OPTIONS` preflight and no `Access-Control-Allow-Origin` response header. Listed origins receive a 204 preflight and matching CORS response headers. The allowed request headers include `Idempotency-Key` for browser checkout calls. CORS is not an authorization boundary: every protected route still verifies the token and organization membership.
+
 Billing groundwork in migration `0005_billing.sql` records provider prices, one Stripe customer per organization, subscription state, and deduplicated Stripe event IDs. After applying the billing migrations, authenticated users may read `GET /v1/billing/plans`; organization owners, admins, and billing managers may read `GET /v1/organizations/{id}/billing/subscriptions`. The hosted billing price list is empty because no active prices are registered. Checkout also waits for approved return origins. A signed Stripe event and payment have not been verified. No payment is taken without that configuration. Never write a subscription or entitlement from a browser request.
 
 ## Stripe rollout
@@ -27,7 +29,7 @@ To repeat the read-only hosted checks, set `CORE_ACCESS_TOKEN` to a fresh Supaba
 CORE_TEST_ORG_ID="$ORG_ID" node scripts/hosted-smoke.mjs
 ```
 
-Set `ORG_ID` to the UUID of an organization owned by that user. `CORE_TEST_ORG_ID` is optional. The script checks health, catalog, plans, organization visibility, anonymous rejection, and, when the organization ID is given, subscription reads and denial for an unknown product. It does not start Checkout or write data. Keep the token out of source and command history.
+Set `ORG_ID` to the UUID of an organization owned by that user. `CORE_TEST_ORG_ID` is optional. The script checks health, catalog, plans, organization visibility, anonymous rejection, and, when the organization ID is given, subscription reads, BYOK metadata shape, and denial for an unknown product. It does not start Checkout or write data. Keep the token out of source and command history.
 
 The default Auth Site URL is still `http://localhost:3000`, with no redirect URLs. Email invitations confirm the user, but their final browser redirect fails until a real application callback is configured. Add each product callback URL to the Supabase Auth redirect allowlist when that application exists. `CORE_BILLING_RETURN_ORIGINS` is intentionally unset until product billing pages exist; no active billing prices exist, so signed Stripe payment and webhook processing remain unverified.
 

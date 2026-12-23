@@ -6,13 +6,13 @@ const supabaseUrl = Deno.env.get('SUPABASE_URL')
 const keys = JSON.parse(Deno.env.get('SUPABASE_PUBLISHABLE_KEYS') || '{}')
 const sql = databaseUrl ? postgres(databaseUrl, { max: 1, prepare: false }) : null
 
-// Browser clients supply their own bearer token; no cookies or credentialed CORS are used.
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, apikey, content-type, idempotency-key, x-client-info, x-retry-count, traceparent, tracestate, baggage',
-  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-}
-const json = (body: unknown, status = 200) => Response.json(body, { status, headers: corsHeaders })
+const corsOrigins = (Deno.env.get('CORE_CORS_ALLOWED_ORIGINS') || '').split(',').map(s => s.trim()).filter(value => {
+  try {
+    const url = new URL(value)
+    return url.origin === value && (url.protocol === 'https:'
+      || (url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname)))
+  } catch { return false }
+})
 const slugPattern = /^[a-z0-9]+(-[a-z0-9]+)*$/
 const stripeKey = Deno.env.get('STRIPE_SECRET_KEY')
 const returnOrigins = (Deno.env.get('CORE_BILLING_RETURN_ORIGINS') || '').split(',').map(s => s.trim()).filter(Boolean)
@@ -170,7 +170,17 @@ async function stripePost(path: string, fields: Record<string, string>, idempote
 
 export default {
   async fetch(request: Request) {
-    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders })
+    const origin = request.headers.get('origin')
+    const corsHeaders: Record<string, string> = { Vary: 'Origin' }
+    if (origin && corsOrigins.includes(origin)) {
+      corsHeaders['Access-Control-Allow-Origin'] = origin
+      corsHeaders['Access-Control-Allow-Headers'] = 'authorization, apikey, content-type, idempotency-key, x-client-info, x-retry-count, traceparent, tracestate, baggage'
+      corsHeaders['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, OPTIONS'
+    }
+    const json = (body: unknown, status = 200) => Response.json(body, { status, headers: corsHeaders })
+    if (request.method === 'OPTIONS') return origin && corsOrigins.includes(origin)
+      ? new Response(null, { status: 204, headers: corsHeaders })
+      : json({ error: 'Origin not allowed' }, 403)
     const path = new URL(request.url).pathname.replace(/^.*\/lyriq-core-api/, '') || '/'
     if (request.method === 'GET' && path === '/health/live') return json({ status: 'ok' })
     if (!sql || !supabaseUrl || !keys.default) return json({ error: 'Core is not configured' }, 503)
