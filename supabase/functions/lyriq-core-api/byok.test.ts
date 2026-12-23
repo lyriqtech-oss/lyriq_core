@@ -14,6 +14,10 @@ Deno.test('BYOK encryption binds a key to its organization and provider', async 
   try { await decryptCredential(root, 'org-2', 'openai', saved.ciphertext, saved.nonce) }
   catch { failed = true }
   equal(failed, true)
+  failed = false
+  try { await decryptCredential(root, 'org-1', 'gemini', saved.ciphertext, saved.nonce) }
+  catch { failed = true }
+  equal(failed, true)
 })
 
 Deno.test('BYOK accepts bounded text requests only', () => {
@@ -27,6 +31,11 @@ Deno.test('provider adapters send keys only to fixed endpoints', async () => {
   const cases = [
     { provider: 'openai', url: 'https://api.openai.com/v1/chat/completions', header: 'authorization', result: { choices: [{ message: { content: 'ok' } }] } },
     { provider: 'deepseek', url: 'https://api.deepseek.com/chat/completions', header: 'authorization', result: { choices: [{ message: { content: 'ok' } }] } },
+    { provider: 'groq', url: 'https://api.groq.com/openai/v1/chat/completions', header: 'authorization', result: { choices: [{ message: { content: 'ok' } }] } },
+    { provider: 'mistral', url: 'https://api.mistral.ai/v1/chat/completions', header: 'authorization', result: { choices: [{ message: { content: 'ok' } }] } },
+    { provider: 'openrouter', url: 'https://openrouter.ai/api/v1/chat/completions', header: 'authorization', result: { choices: [{ message: { content: 'ok' } }] } },
+    { provider: 'together', url: 'https://api.together.ai/v1/chat/completions', header: 'authorization', result: { choices: [{ message: { content: 'ok' } }] } },
+    { provider: 'perplexity', url: 'https://api.perplexity.ai/orchestrator/v1/chat/completions', header: 'authorization', result: { choices: [{ message: { content: 'ok' } }] } },
     { provider: 'anthropic', url: 'https://api.anthropic.com/v1/messages', header: 'x-api-key', result: { content: [{ type: 'text', text: 'ok' }] } },
     { provider: 'gemini', url: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-test:generateContent', header: 'x-goog-api-key', result: { candidates: [{ content: { parts: [{ text: 'ok' }] } }] } },
   ] as const
@@ -46,4 +55,15 @@ Deno.test('provider adapters send keys only to fixed endpoints', async () => {
     if (item.provider !== 'gemini' && observed.body.model !== 'test-model') throw new Error('Wrong model')
     equal(result.text, 'ok')
   }
+})
+
+Deno.test('provider failures do not return their response body or credential', async () => {
+  const transport: typeof fetch = async () => Response.json(
+    { error: 'secret-value-123456789' }, { status: 401 },
+  )
+  const result = await generateWithProvider('gemini', 'secret-value-123456789',
+    { model: 'gemini-test', messages: [{ role: 'user', content: 'hello' }] }, transport)
+  equal(result.ok, false)
+  equal(result.status, 401)
+  equal(result.text, null)
 })
