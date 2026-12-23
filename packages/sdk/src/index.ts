@@ -14,6 +14,10 @@ export interface Organization { id: string; slug: string; name: string; kind: st
 export interface EntitlementDecision { allowed: boolean; value: unknown }
 export interface Price { price_id: string; product: string; product_name: string; plan: string; version: number; features: Record<string, unknown>; currency: string; unit_amount: number; interval: 'month' | 'year' }
 export interface Subscription { id: string; status: string; current_period_end: string | null; cancel_at_period_end: boolean; product: string; plan: string; currency: string; unit_amount: number; interval: string }
+export type ByokProvider = 'openai' | 'anthropic' | 'gemini' | 'deepseek' | 'groq' | 'mistral' | 'openrouter' | 'together' | 'perplexity'
+export interface ByokCredential { provider: ByokProvider; fingerprint: string; created_at: string; rotated_at: string }
+export interface ByokMessage { role: 'system' | 'user' | 'assistant'; content: string }
+export interface ByokGeneration { provider: ByokProvider; model: string; text: string; usage: Record<string, unknown> | null }
 
 export class CoreError extends Error {
   constructor(readonly status: number, message: string) { super(message); this.name = 'CoreError' }
@@ -46,6 +50,7 @@ export class CoreClient {
       headers: { ...init.headers, authorization: `Bearer ${token}`, 'content-type': 'application/json' },
     });
     if (!response.ok) throw new CoreError(response.status, `Core request failed (${response.status})`);
+    if (response.status === 204) return undefined as T;
     return await response.json() as T;
   }
 
@@ -69,6 +74,25 @@ export class CoreClient {
       try { return (await this.entitlements.check(organizationId, product, feature)).allowed === true }
       catch { return false }
     },
+  };
+
+  readonly byok = {
+    credentials: (organizationId: string) =>
+      this.request<ByokCredential[]>(`/v1/organizations/${encodeURIComponent(organizationId)}/byok/credentials`),
+    setCredential: (organizationId: string, provider: ByokProvider, apiKey: string) =>
+      this.request<ByokCredential>(`/v1/organizations/${encodeURIComponent(organizationId)}/byok/credentials/${provider}`, {
+        method: 'PUT', body: JSON.stringify({ apiKey }),
+      }),
+    deleteCredential: (organizationId: string, provider: ByokProvider) =>
+      this.request<void>(`/v1/organizations/${encodeURIComponent(organizationId)}/byok/credentials/${provider}`, {
+        method: 'DELETE',
+      }),
+    generate: (organizationId: string, provider: ByokProvider, input: {
+      model: string; messages: ByokMessage[]; maxOutputTokens?: number;
+    }) => this.request<ByokGeneration>(
+      `/v1/organizations/${encodeURIComponent(organizationId)}/byok/generate/${provider}`,
+      { method: 'POST', body: JSON.stringify(input) },
+    ),
   };
 
   readonly billing = {

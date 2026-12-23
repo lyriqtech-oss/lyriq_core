@@ -10,6 +10,140 @@ const json = (body: unknown, status = 200) => Response.json(body, { status })
 const slugPattern = /^[a-z0-9]+(-[a-z0-9]+)*$/
 const stripeKey = Deno.env.get('STRIPE_SECRET_KEY')
 const returnOrigins = (Deno.env.get('CORE_BILLING_RETURN_ORIGINS') || '').split(',').map(s => s.trim()).filter(Boolean)
+const byokRootKey = Deno.env.get('BYOK_ENCRYPTION_KEY')
+const byokProviders = {
+  openai: { url: 'https://api.openai.com/v1/chat/completions', kind: 'chat' },
+  anthropic: { url: 'https://api.anthropic.com/v1/messages', kind: 'anthropic' },
+  gemini: { url: 'https://generativelanguage.googleapis.com/v1beta/models/', kind: 'gemini' },
+  deepseek: { url: 'https://api.deepseek.com/chat/completions', kind: 'chat' },
+  groq: { url: 'https://api.groq.com/openai/v1/chat/completions', kind: 'chat' },
+  mistral: { url: 'https://api.mistral.ai/v1/chat/completions', kind: 'chat' },
+  openrouter: { url: 'https://openrouter.ai/api/v1/chat/completions', kind: 'chat' },
+  together: { url: 'https://api.together.ai/v1/chat/completions', kind: 'chat' },
+  perplexity: { url: 'https://api.perplexity.ai/orchestrator/v1/chat/completions', kind: 'chat' },
+} as const
+type ByokProvider = keyof typeof byokProviders
+type ByokMessage = { role: 'system' | 'user' | 'assistant'; content: string }
+
+function isByokProvider(value: string): value is ByokProvider {
+  return Object.prototype.hasOwnProperty.call(byokProviders, value)
+}
+
+function hex(bytes: Uint8Array): string {
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
+}
+
+function unhex(value: string): Uint8Array {
+  if (!/^(?:[0-9a-f]{2})+$/.test(value)) throw new Error('Invalid encrypted credential')
+  return Uint8Array.from(value.match(/../g)!, pair => parseInt(pair, 16))
+}
+
+async function encryptionKey(): Promise<CryptoKey | null> {
+  if (!byokRootKey) return null
+  let raw: Uint8Array
+  try { raw = Uint8Array.from(atob(byokRootKey), character => character.charCodeAt(0)) }
+  catch { return null }
+  if (raw.length !== 32) return null
+  return await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt'])
+}
+
+async function encryptCredential(key: CryptoKey, organizationId: string, provider: string, secret: string) {
+  const nonce = crypto.getRandomValues(new Uint8Array(12))
+  const aad = new TextEncoder().encode(`${organizationId}:${provider}`)
+  const bytes = new TextEncoder().encode(secret)
+  const ciphertext = new Uint8Array(await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv: nonce, additionalData: aad }, key, bytes,
+  ))
+  const fingerprint = hex(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))).slice(0, 12)
+  return { ciphertext: hex(ciphertext), nonce: hex(nonce), fingerprint }
+}
+
+async function decryptCredential(key: CryptoKey, organizationId: string, provider: string, ciphertext: string, nonce: string) {
+  const plaintext = await crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv: unhex(nonce), additionalData: new TextEncoder().encode(`${organizationId}:${provider}`) },
+    key, unhex(ciphertext),
+  )
+  return new TextDecoder().decode(plaintext)
+}
+
+async function limitedJson(request: Request): Promise<unknown> {
+  const raw = await request.text()
+  if (raw.length > 64_000) throw new Error('Request body too large')
+  return JSON.parse(raw)
+}
+
+function validGeneration(input: unknown): input is { model: string; messages: ByokMessage[]; maxOutputTokens?: number } {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return false
+  const value = input as Record<string, unknown>
+  if (Object.keys(value).some(key => !['model', 'messages', 'maxOutputTokens'].includes(key))
+    || typeof value.model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}$/.test(value.model)
+    || !Array.isArray(value.messages) || value.messages.length < 1 || value.messages.length > 40
+    || (value.maxOutputTokens !== undefined && (typeof value.maxOutputTokens !== 'number'
+      || !Number.isInteger(value.maxOutputTokens)
+      || (value.maxOutputTokens as number) < 1 || (value.maxOutputTokens as number) > 4096))) return false
+  let size = 0
+  for (const message of value.messages) {
+    if (!message || typeof message !== 'object' || Array.isArray(message)
+      || Object.keys(message).some(key => !['role', 'content'].includes(key))
+      || !['system', 'user', 'assistant'].includes(message.role)
+      || typeof message.content !== 'string' || !message.content.trim()) return false
+    size += message.content.length
+  }
+  return size <= 32_000 && value.messages.some(message => message.role !== 'system')
+}
+
+async function generateWithProvider(provider: ByokProvider, apiKey: string, input: { model: string; messages: ByokMessage[]; maxOutputTokens?: number }, transport: typeof fetch = fetch) {
+  const config = byokProviders[provider]
+  const maxTokens = input.maxOutputTokens ?? 1024
+  let url: string = config.url
+  let body: Record<string, unknown>
+  const headers: Record<string, string> = { 'content-type': 'application/json' }
+  if (config.kind === 'anthropic') {
+    headers['x-api-key'] = apiKey
+    headers['anthropic-version'] = '2026-10-21'
+    body = { model: input.model, max_tokens: maxTokens,
+      messages: input.messages.filter(message => message.role !== 'system') }
+    const system = input.messages.filter(message => message.role === 'system').map(message => message.content).join('\n')
+    if (system) body.system = system
+  } else if (config.kind === 'gemini') {
+    if (input.model.includes('/') || input.model.includes(':')) throw new Error('Invalid Gemini model')
+    url += `${encodeURIComponent(input.model)}:generateContent`
+    headers['x-goog-api-key'] = apiKey
+    body = {
+      contents: input.messages.filter(message => message.role !== 'system').map(message => ({
+        role: message.role === 'assistant' ? 'model' : 'user', parts: [{ text: message.content }],
+      })),
+      generationConfig: { maxOutputTokens: maxTokens },
+    }
+    const system = input.messages.filter(message => message.role === 'system').map(message => message.content).join('\n')
+    if (system) body.systemInstruction = { parts: [{ text: system }] }
+  } else {
+    headers.authorization = `Bearer ${apiKey}`
+    body = { model: input.model, messages: input.messages, stream: false }
+    if (provider === 'openai') body.max_completion_tokens = maxTokens
+    else body.max_tokens = maxTokens
+  }
+  try {
+    const response = await transport(url, {
+      method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(30_000),
+    })
+    if (!response.ok) return { ok: false, status: response.status, text: null, usage: null }
+    const raw = await response.text()
+    if (raw.length > 1_000_000) throw new Error('Provider response too large')
+    const result = JSON.parse(raw)
+    const text = config.kind === 'anthropic'
+      ? result.content?.filter((part: { type?: string }) => part.type === 'text').map((part: { text?: string }) => part.text ?? '').join('')
+      : config.kind === 'gemini'
+        ? result.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => part.text ?? '').join('')
+        : result.choices?.[0]?.message?.content
+    if (typeof text !== 'string') throw new Error('Provider returned no text')
+    return { ok: true, status: 200, text, usage: result.usage ?? result.usageMetadata ?? null }
+  } catch {
+    return { ok: false, status: 0, text: null, usage: null }
+  }
+}
+
+export { encryptCredential, decryptCredential, validGeneration, generateWithProvider }
 
 async function stripePost(path: string, fields: Record<string, string>, idempotencyKey: string) {
   if (!stripeKey) throw new Error('Stripe is not configured')
@@ -43,6 +177,98 @@ export default {
       if (error || !data.user) return json({ error: 'Unauthorized' }, 401)
       const issuer = `${supabaseUrl.replace(/\/$/, '')}/auth/v1`
       const subject = data.user.id
+
+      const credentialMatch = path.match(/^\/v1\/organizations\/([0-9a-f-]{36})\/byok\/credentials(?:\/([a-z][a-z0-9-]{1,39}))?$/)
+      const generationMatch = path.match(/^\/v1\/organizations\/([0-9a-f-]{36})\/byok\/generate\/([a-z][a-z0-9-]{1,39})$/)
+      if (credentialMatch || generationMatch) {
+        const match = credentialMatch ?? generationMatch!
+        const organizationId = match[1]
+        const provider = match[2]
+        const members = await sql`SELECT m.role, u.id AS actor_id FROM core.organizations o
+          JOIN core.organization_members m ON m.organization_id = o.id
+          JOIN core.user_references u ON u.id = m.user_id
+          WHERE o.id = ${organizationId} AND o.archived_at IS NULL
+            AND u.identity_issuer = ${issuer} AND u.identity_subject = ${subject}`
+        if (!members.length) return json({ error: 'Forbidden' }, 403)
+        const role = members[0].role as string
+        const actorId = members[0].actor_id as string
+
+        if (credentialMatch) {
+          if (!['owner', 'admin'].includes(role)) return json({ error: 'Forbidden' }, 403)
+          if (request.method === 'GET' && !provider) {
+            const rows = await sql`SELECT provider, fingerprint, created_at, rotated_at
+              FROM core.byok_credentials WHERE organization_id = ${organizationId} ORDER BY provider`
+            return json(rows)
+          }
+          if (!provider || !isByokProvider(provider)) return json({ error: 'Unsupported provider' }, 400)
+          if (request.method === 'PUT') {
+            const key = await encryptionKey()
+            if (!key) return json({ error: 'BYOK encryption is not configured' }, 503)
+            let input: unknown
+            try { input = await limitedJson(request) } catch { return json({ error: 'Invalid JSON' }, 400) }
+            if (!input || typeof input !== 'object' || Array.isArray(input)
+              || Object.keys(input).length !== 1 || typeof (input as { apiKey?: unknown }).apiKey !== 'string') {
+              return json({ error: 'Invalid credential input' }, 400)
+            }
+            const apiKey = (input as { apiKey: string }).apiKey
+            if (!/^[\x21-\x7e]{16,4096}$/.test(apiKey))
+              return json({ error: 'Invalid credential input' }, 400)
+            const encrypted = await encryptCredential(key, organizationId, provider, apiKey)
+            const rows = await sql.begin(async tx => {
+              const saved = await tx`INSERT INTO core.byok_credentials
+                (id, organization_id, provider, ciphertext, nonce, fingerprint, created_by)
+                VALUES (${crypto.randomUUID()}, ${organizationId}, ${provider},
+                  decode(${encrypted.ciphertext}, 'hex'), decode(${encrypted.nonce}, 'hex'),
+                  ${encrypted.fingerprint}, ${actorId})
+                ON CONFLICT (organization_id, provider) DO UPDATE SET
+                  ciphertext = EXCLUDED.ciphertext, nonce = EXCLUDED.nonce,
+                  fingerprint = EXCLUDED.fingerprint, created_by = EXCLUDED.created_by,
+                  rotated_at = now()
+                RETURNING provider, fingerprint, created_at, rotated_at`
+              await tx`INSERT INTO core.audit_logs(organization_id, actor_id, action, resource_type, resource_id, outcome)
+                VALUES (${organizationId}, ${actorId}, 'byok.credential.save', 'byok_credential', ${provider}, 'success')`
+              return saved
+            })
+            return json(rows[0])
+          }
+          if (request.method === 'DELETE') {
+            const rows = await sql.begin(async tx => {
+              const deleted = await tx`DELETE FROM core.byok_credentials
+                WHERE organization_id = ${organizationId} AND provider = ${provider} RETURNING id`
+              if (deleted.length) await tx`INSERT INTO core.audit_logs
+                (organization_id, actor_id, action, resource_type, resource_id, outcome)
+                VALUES (${organizationId}, ${actorId}, 'byok.credential.delete', 'byok_credential', ${provider}, 'success')`
+              return deleted
+            })
+            return rows.length ? new Response(null, { status: 204 }) : json({ error: 'Credential not found' }, 404)
+          }
+        }
+
+        if (generationMatch && request.method === 'POST') {
+          if (!['owner', 'admin', 'developer'].includes(role)) return json({ error: 'Forbidden' }, 403)
+          if (!provider || !isByokProvider(provider)) return json({ error: 'Unsupported provider' }, 400)
+          const key = await encryptionKey()
+          if (!key) return json({ error: 'BYOK encryption is not configured' }, 503)
+          let input: unknown
+          try { input = await limitedJson(request) } catch { return json({ error: 'Invalid JSON' }, 400) }
+          if (!validGeneration(input)
+            || (provider === 'gemini' && (input.model.includes('/') || input.model.includes(':'))))
+            return json({ error: 'Invalid generation input' }, 400)
+          const rows = await sql`SELECT encode(ciphertext, 'hex') AS ciphertext,
+              encode(nonce, 'hex') AS nonce FROM core.byok_credentials
+            WHERE organization_id = ${organizationId} AND provider = ${provider}`
+          if (!rows.length) return json({ error: 'Credential not found' }, 404)
+          const apiKey = await decryptCredential(key, organizationId, provider,
+            rows[0].ciphertext as string, rows[0].nonce as string)
+          const result = await generateWithProvider(provider, apiKey, input)
+          await sql`INSERT INTO core.audit_logs(organization_id, actor_id, action, resource_type, resource_id, outcome)
+            VALUES (${organizationId}, ${actorId}, 'byok.generate', 'byok_provider', ${provider},
+              ${result.ok ? 'success' : 'failure'})`
+          if (!result.ok) return json({ error: 'Provider request failed', providerStatus: result.status }, 502)
+          return json({ provider, model: input.model, text: result.text, usage: result.usage })
+        }
+        return json({ error: 'Route not found' }, 404)
+      }
 
       const checkoutMatch = path.match(/^\/v1\/organizations\/([0-9a-f-]{36})\/billing\/(checkout|portal)$/)
       if (request.method === 'POST' && checkoutMatch) {

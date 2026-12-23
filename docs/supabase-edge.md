@@ -30,3 +30,23 @@ CORE_TEST_ORG_ID="$ORG_ID" node scripts/hosted-smoke.mjs
 Set `ORG_ID` to the UUID of an organization owned by that user. `CORE_TEST_ORG_ID` is optional. The script checks health, catalog, plans, organization visibility, anonymous rejection, and, when the organization ID is given, subscription reads and denial for an unknown product. It does not start Checkout or write data. Keep the token out of source and command history.
 
 The default Auth Site URL is still `http://localhost:3000`, with no redirect URLs. Email invitations confirm the user, but their final browser redirect fails until a real application callback is configured. Add each product callback URL to the Supabase Auth redirect allowlist when that application exists. `CORE_BILLING_RETURN_ORIGINS` is intentionally unset until product billing pages exist; no active billing prices exist, so signed Stripe payment and webhook processing remain unverified.
+
+## BYOK text generation
+
+Migration `0009_byok_credentials.sql` adds encrypted organization credentials. Before deploying the updated Edge function, configure `BYOK_ENCRYPTION_KEY` as a base64 encoded 32 byte random key in Supabase Edge Function secrets. Keep this root key in a separate secure backup; losing it makes stored provider keys unreadable. Do not commit it or put it in a client application. The API returns 503 for key writes and generation while this secret is absent.
+
+The API supports `openai`, `anthropic`, `gemini`, `deepseek`, `groq`, `mistral`, `openrouter`, `together` and `perplexity`. A key is scoped to one organization and provider. Owners and admins can save, rotate, list metadata and remove keys. Owners, admins and developers can generate text. Every write and generation attempt that reaches a provider is audited. Keys are encrypted with AES-256-GCM using the organization and provider as authenticated data; the database stores ciphertext, nonce and a short fingerprint. The API never returns the key or ciphertext.
+
+```sh
+curl -X PUT "$CORE_API_URL/v1/organizations/$ORG_ID/byok/credentials/openai" \
+  -H "Authorization: Bearer $CORE_ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  --data '{"apiKey":"YOUR_PROVIDER_KEY"}'
+
+curl -X POST "$CORE_API_URL/v1/organizations/$ORG_ID/byok/generate/openai" \
+  -H "Authorization: Bearer $CORE_ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  --data '{"model":"YOUR_MODEL","messages":[{"role":"user","content":"Say hello"}],"maxOutputTokens":128}'
+```
+
+Enter real keys through a secure UI or secret input, not as shell arguments or source code. The sample `YOUR_PROVIDER_KEY` is a placeholder. The generation endpoint accepts text messages only and caps input at 32,000 characters and output at 4,096 tokens. It does not support streaming, tools, images or arbitrary provider URLs. Provider errors return a generic response with the upstream status; prompts, responses and keys are not written to Core audit logs. Before production use, add per-organization spend limits, service identities, and an operational root-key rotation procedure.

@@ -12,6 +12,8 @@ The private TypeScript package `@lyriq/sdk` contains typed clients for the curre
 
 Billing Checkout requires a configured `sk_test_` secret, an `Idempotency-Key`, a registered price UUID, and an exact origin in `CORE_BILLING_RETURN_ORIGINS`. No commercial prices are hardcoded. [Edge deployment details](docs/supabase-edge.md).
 
+The BYOK slice adds encrypted provider keys per organization and a server-side text generation route for OpenAI, Anthropic Claude, Gemini, DeepSeek, Groq, Mistral, OpenRouter, Together and Perplexity. The SDK exposes credential management and generation methods. Migration 0009 and the updated Edge Function must be deployed, and `BYOK_ENCRYPTION_KEY` must be set before hosted use. See [BYOK deployment and security notes](docs/supabase-edge.md#byok-text-generation).
+
 ## Development and CI
 
 Requirements: Node.js 24, pnpm 10, Docker and PostgreSQL 16. Run `corepack enable`, `corepack pnpm install --frozen-lockfile`, then apply the numbered migrations in `db/migrations` to an isolated development database. Never apply unreviewed migrations to production. Run `corepack pnpm typecheck` and `corepack pnpm build`; CI also tests tenant isolation, identity, invitations, membership permissions, Docker readiness and Edge Function typechecks.
