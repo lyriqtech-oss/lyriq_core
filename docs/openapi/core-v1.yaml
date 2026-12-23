@@ -10,12 +10,10 @@ security:
 paths:
   /health/live:
     get:
-      security: []
       responses:
         '200': { description: Function process is responding }
   /health/ready:
     get:
-      security: []
       responses:
         '200': { description: Core schema is present }
         '503': { description: Core is not configured or schema is incomplete }
