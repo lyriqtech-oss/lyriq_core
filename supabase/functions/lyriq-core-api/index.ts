@@ -38,13 +38,19 @@ function unhex(value: string): Uint8Array {
   return Uint8Array.from(value.match(/../g)!, pair => parseInt(pair, 16))
 }
 
+function bytesBuffer(bytes: Uint8Array): ArrayBuffer {
+  const buffer = new ArrayBuffer(bytes.byteLength)
+  new Uint8Array(buffer).set(bytes)
+  return buffer
+}
+
 async function encryptionKey(): Promise<CryptoKey | null> {
   if (!byokRootKey) return null
   let raw: Uint8Array
   try { raw = Uint8Array.from(atob(byokRootKey), character => character.charCodeAt(0)) }
   catch { return null }
   if (raw.length !== 32) return null
-  return await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt'])
+  return await crypto.subtle.importKey('raw', bytesBuffer(raw), 'AES-GCM', false, ['encrypt', 'decrypt'])
 }
 
 async function encryptCredential(key: CryptoKey, organizationId: string, provider: string, secret: string) {
@@ -60,8 +66,8 @@ async function encryptCredential(key: CryptoKey, organizationId: string, provide
 
 async function decryptCredential(key: CryptoKey, organizationId: string, provider: string, ciphertext: string, nonce: string) {
   const plaintext = await crypto.subtle.decrypt(
-    { name: 'AES-GCM', iv: unhex(nonce), additionalData: new TextEncoder().encode(`${organizationId}:${provider}`) },
-    key, unhex(ciphertext),
+    { name: 'AES-GCM', iv: bytesBuffer(unhex(nonce)), additionalData: new TextEncoder().encode(`${organizationId}:${provider}`) },
+    key, bytesBuffer(unhex(ciphertext)),
   )
   return new TextDecoder().decode(plaintext)
 }
