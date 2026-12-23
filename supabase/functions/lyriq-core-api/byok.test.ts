@@ -1,4 +1,4 @@
-import { decryptCredential, encryptCredential, generateWithProvider, validGeneration } from './index.ts'
+import api, { decryptCredential, encryptCredential, generateWithProvider, validGeneration } from './index.ts'
 
 function equal(actual: unknown, expected: unknown) {
   if (actual !== expected) throw new Error(`Expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`)
@@ -66,4 +66,23 @@ Deno.test('provider failures do not return their response body or credential', a
   equal(result.ok, false)
   equal(result.status, 401)
   equal(result.text, null)
+})
+
+Deno.test('browser preflight and public health response include CORS headers', async () => {
+  const base = 'https://example.test/functions/v1/lyriq-core-api'
+  const preflight = await api.fetch(new Request(`${base}/v1/products`, {
+    method: 'OPTIONS',
+    headers: {
+      origin: 'https://app.example.test',
+      'access-control-request-method': 'GET',
+      'access-control-request-headers': 'authorization,content-type',
+    },
+  }))
+  equal(preflight.status, 204)
+  equal(preflight.headers.get('access-control-allow-origin'), '*')
+  if (!preflight.headers.get('access-control-allow-headers')?.includes('idempotency-key'))
+    throw new Error('Billing preflight header missing')
+  const health = await api.fetch(new Request(`${base}/health/live`))
+  equal(health.status, 200)
+  equal(health.headers.get('access-control-allow-origin'), '*')
 })
