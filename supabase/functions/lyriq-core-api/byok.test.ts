@@ -31,20 +31,18 @@ Deno.test('provider adapters send keys only to fixed endpoints', async () => {
     { provider: 'gemini', url: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-test:generateContent', header: 'x-goog-api-key', result: { candidates: [{ content: { parts: [{ text: 'ok' }] } }] } },
   ] as const
   for (const item of cases) {
-    let seen = false
+    let observed: { url: string; headers: Headers; body: Record<string, unknown> } | null = null
     const transport: typeof fetch = async (input, init) => {
-      equal(String(input), item.url)
-      const headers = new Headers(init?.headers)
-      if (!headers.get(item.header)?.includes('secret-value')) throw new Error('Provider credential not sent')
-      const body = JSON.parse(String(init?.body))
-      if (body.model !== 'gemini-test' && body.model !== 'test-model') throw new Error('Wrong model')
-      seen = true
+      observed = { url: String(input), headers: new Headers(init?.headers), body: JSON.parse(String(init?.body)) }
       return Response.json(item.result)
     }
     const result = await generateWithProvider(item.provider, 'secret-value-123456789',
       { model: item.provider === 'gemini' ? 'gemini-test' : 'test-model', messages: [{ role: 'user', content: 'hello' }] },
       transport)
-    equal(seen, true)
+    if (!observed) throw new Error('Provider was not called')
+    equal(observed.url, item.url)
+    if (!observed.headers.get(item.header)?.includes('secret-value')) throw new Error('Provider credential not sent')
+    if (item.provider !== 'gemini' && observed.body.model !== 'test-model') throw new Error('Wrong model')
     equal(result.text, 'ok')
   }
 })
