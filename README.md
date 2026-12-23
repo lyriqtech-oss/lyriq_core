@@ -12,7 +12,7 @@ The private TypeScript package `@lyriq/sdk` contains typed clients for the curre
 
 Billing Checkout requires a configured `sk_test_` secret, an `Idempotency-Key`, a registered price UUID, and an exact origin in `CORE_BILLING_RETURN_ORIGINS`. No commercial prices are hardcoded. [Edge deployment details](docs/supabase-edge.md).
 
-The BYOK slice adds encrypted provider keys per organization and a server-side text generation route for OpenAI, Anthropic Claude, Gemini, DeepSeek, Groq, Mistral, OpenRouter, Together and Perplexity. The SDK exposes credential management and generation methods. Migration 0009 and the updated Edge Function are deployed; `BYOK_ENCRYPTION_KEY` must be set before keys can be stored or used. See [BYOK deployment and security notes](docs/supabase-edge.md#byok-text-generation).
+The BYOK slice adds encrypted provider keys per organization and a server-side text generation route for OpenAI, Anthropic Claude, Gemini, DeepSeek, Groq, Mistral, OpenRouter, Together and Perplexity. The SDK exposes credential management and generation methods. Migration 0009, the updated Edge Function and `BYOK_ENCRYPTION_KEY` are deployed. An authenticated Gemini smoke test passed with a disposable invalid key, including save, provider forwarding and deletion; live generation with a real provider key has not yet been verified. See [BYOK deployment and security notes](docs/supabase-edge.md#byok-text-generation).
 
 ## Development and CI
 
