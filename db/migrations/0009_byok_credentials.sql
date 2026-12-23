@@ -14,6 +14,7 @@ CREATE TABLE core.byok_credentials (
   UNIQUE (organization_id, provider)
 );
 CREATE INDEX byok_credentials_org_idx ON core.byok_credentials(organization_id);
+ALTER TABLE core.byok_credentials ENABLE ROW LEVEL SECURITY;
 
 REVOKE ALL ON core.byok_credentials FROM PUBLIC;
 

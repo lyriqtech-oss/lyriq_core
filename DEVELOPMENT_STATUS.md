@@ -11,7 +11,7 @@ Version: 0.2.0-alpha · Phase 2 in progress (hosted Edge deployment validated 20
 | Stripe webhook | Hosted in Stripe sandbox | Destination active for subscription create/update/delete; signing secret and test API key saved in Supabase; unsigned call returned 400 Missing signature |
 | Stripe event processing | Implemented | Signature verification, duplicate detection, subscription sync and entitlement activation/revocation; CI typecheck passed, real Stripe event test pending |
 | NestJS API, invitations and console | Tested in CI, not hosted | Build and integration suite passed; only the Edge API slice is deployed |
-| BYOK text generation | Implemented in branch, deployment pending | Migration 0009, encrypted per-organization keys, nine fixed provider adapters, SDK and CI tests; requires BYOK_ENCRYPTION_KEY and hosted validation |
+| BYOK text generation | Hosted code, configuration pending | Migration 0009 applied with RLS and updated Edge function deployed; nine provider adapters and SDK pass CI; requires BYOK_ENCRYPTION_KEY and real-key validation |
 | Product administration | Planned | No hosted implementation |
 
 ## Phase 2 deployment and verification
@@ -28,7 +28,7 @@ Version: 0.2.0-alpha · Phase 2 in progress (hosted Edge deployment validated 20
 - Define product billing return origins and recurring test Stripe prices, then verify a signed Checkout/webhook cycle in test mode. `CORE_BILLING_RETURN_ORIGINS` is intentionally unset until product URLs exist.
 - Hosted Auth, catalog, organization creation and denied entitlement were exercised with a confirmed test user. The default Auth Site URL is still `http://localhost:3000`; invitations confirm users, but the final browser redirect fails until a real application callback is configured.
 - Plans, bundles, AI Gateway, BYOK production controls, SDK publishing, queues, full admin console, and Agent Center integration remain incomplete. Do not treat the Core as commercially ready.
-- BYOK code is ready for migration and Edge deployment, but it has not been published or exercised with a real provider key. Text generation has no spend limits or service identities yet. Do not use it for customer traffic until those controls and provider-specific hosted tests are complete.
+- BYOK migration 0009 and Edge code were published on 2026-12-23. The encryption root secret has not been configured, so storing or using provider keys returns 503. No real provider key has been exercised. Text generation has no spend limits or service identities yet. Do not use it for customer traffic until those controls and provider-specific hosted tests are complete.
 
 The sandbox webhook destination and two Stripe test secrets are configured in Supabase. Configure `CORE_BILLING_RETURN_ORIGINS` for approved product billing URLs and register recurring Stripe Price IDs in `core.billing_prices`. No product prices or paying customers exist; one confirmed Auth test user and a test organization exist; an end-to-end checkout and signed event delivery remain unverified. Stripe live account activation is still incomplete. Do not switch to live Stripe credentials before test-mode payment, cancellation, retries and tenant isolation have been verified.
 

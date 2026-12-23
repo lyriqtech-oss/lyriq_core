@@ -33,7 +33,7 @@ The default Auth Site URL is still `http://localhost:3000`, with no redirect URL
 
 ## BYOK text generation
 
-Migration `0009_byok_credentials.sql` adds encrypted organization credentials. Before deploying the updated Edge function, configure `BYOK_ENCRYPTION_KEY` as a base64 encoded 32 byte random key in Supabase Edge Function secrets. Keep this root key in a separate secure backup; losing it makes stored provider keys unreadable. Do not commit it or put it in a client application. The API returns 503 for key writes and generation while this secret is absent.
+Migration `0009_byok_credentials.sql` and the updated Edge function were deployed on 2026-12-23. The table has RLS enabled with no direct client policies. To activate key writes and generation, configure `BYOK_ENCRYPTION_KEY` as a base64 encoded 32 byte random key in Supabase Edge Function secrets. Keep this root key in a separate secure backup; losing it makes stored provider keys unreadable. Do not commit it or put it in a client application. The API returns 503 for key writes and generation while this secret is absent.
 
 The API supports `openai`, `anthropic`, `gemini`, `deepseek`, `groq`, `mistral`, `openrouter`, `together` and `perplexity`. A key is scoped to one organization and provider. Owners and admins can save, rotate, list metadata and remove keys. Owners, admins and developers can generate text. Every write and generation attempt that reaches a provider is audited. Keys are encrypted with AES-256-GCM using the organization and provider as authenticated data; the database stores ciphertext, nonce and a short fingerprint. The API never returns the key or ciphertext.
 

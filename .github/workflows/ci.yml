@@ -42,6 +42,10 @@ jobs:
         run: |
           result=$(PGPASSWORD=lyriq_ci_only psql -At -h localhost -U lyriq -d lyriq_core -c "SELECT count(*) FROM core.products WHERE state = 'planned' AND category <> ''")
           test "$result" -ge 29
+      - name: Verify BYOK table protection
+        run: |
+          result=$(PGPASSWORD=lyriq_ci_only psql -At -h localhost -U lyriq -d lyriq_core -c "SELECT relrowsecurity FROM pg_class WHERE oid = 'core.byok_credentials'::regclass")
+          test "$result" = "t"
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
