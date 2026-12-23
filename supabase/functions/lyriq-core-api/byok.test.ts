@@ -31,14 +31,15 @@ Deno.test('provider adapters send keys only to fixed endpoints', async () => {
     { provider: 'gemini', url: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-test:generateContent', header: 'x-goog-api-key', result: { candidates: [{ content: { parts: [{ text: 'ok' }] } }] } },
   ] as const
   for (const item of cases) {
-    let observed: { url: string; headers: Headers; body: Record<string, unknown> } | null = null
+    const calls: Array<{ url: string; headers: Headers; body: Record<string, unknown> }> = []
     const transport: typeof fetch = async (input, init) => {
-      observed = { url: String(input), headers: new Headers(init?.headers), body: JSON.parse(String(init?.body)) }
+      calls.push({ url: String(input), headers: new Headers(init?.headers), body: JSON.parse(String(init?.body)) })
       return Response.json(item.result)
     }
     const result = await generateWithProvider(item.provider, 'secret-value-123456789',
       { model: item.provider === 'gemini' ? 'gemini-test' : 'test-model', messages: [{ role: 'user', content: 'hello' }] },
       transport)
+    const observed = calls[0]
     if (!observed) throw new Error('Provider was not called')
     equal(observed.url, item.url)
     if (!observed.headers.get(item.header)?.includes('secret-value')) throw new Error('Provider credential not sent')
