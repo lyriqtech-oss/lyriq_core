@@ -8,6 +8,8 @@ The Edge Function `lyriq-core-api` has health, organization and billing routes. 
 
 The versioned [Edge API contract](docs/openapi/core-v1.yaml) lists implemented routes. Migration `0008_product_catalog.sql` seeds ecosystem products as `planned`; a catalog entry does not imply commercial availability. The new `GET /v1/products` route lists catalog entries to authenticated callers after deployment.
 
+The private TypeScript package `@lyriq/sdk` contains typed clients for the currently implemented Edge routes. See the [Agent Center integration example](docs/agent-center-integration.md). It is not published to npm.
+
 Billing Checkout requires a configured `sk_test_` secret, an `Idempotency-Key`, a registered price UUID, and an exact origin in `CORE_BILLING_RETURN_ORIGINS`. No commercial prices are hardcoded. [Edge deployment details](docs/supabase-edge.md).
 
 ## Development and CI

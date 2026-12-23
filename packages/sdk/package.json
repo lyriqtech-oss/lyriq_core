@@ -1,0 +1,14 @@
+{
+  "name": "@lyriq/sdk",
+  "version": "0.2.0-alpha",
+  "private": true,
+  "type": "module",
+  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": { "typescript": "^5.0.0" }
+}

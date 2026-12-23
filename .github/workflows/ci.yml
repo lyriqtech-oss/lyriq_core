@@ -51,6 +51,8 @@ jobs:
         working-directory: supabase/functions/stripe-webhook
       - run: corepack pnpm typecheck
       - run: corepack pnpm build
+      - name: Verify Agent Center SDK
+        run: corepack pnpm --filter @lyriq/sdk test
       - name: Build deployable API container
         run: docker build -f apps/api/Dockerfile -t lyriq-core-api:ci .
       - name: Check API container readiness
