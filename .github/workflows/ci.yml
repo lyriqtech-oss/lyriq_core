@@ -46,6 +46,8 @@ jobs:
         run: |
           result=$(PGPASSWORD=lyriq_ci_only psql -At -h localhost -U lyriq -d lyriq_core -c "SELECT relrowsecurity FROM pg_class WHERE oid = 'core.byok_credentials'::regclass")
           test "$result" = "t"
+      - name: Verify Checkout reservation conflicts
+        run: PGPASSWORD=lyriq_ci_only psql -v ON_ERROR_STOP=1 -h localhost -U lyriq -d lyriq_core -f scripts/test-checkout-reservations.sql
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
