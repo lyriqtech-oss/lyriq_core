@@ -1,4 +1,4 @@
-import api, { decryptCredential, encryptCredential, generateWithProvider, validGeneration } from './index.ts'
+import api, { configuredOrigins, decryptCredential, encryptCredential, generateWithProvider, validGeneration } from './index.ts'
 
 function equal(actual: unknown, expected: unknown) {
   if (actual !== expected) throw new Error(`Expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`)
@@ -83,4 +83,18 @@ Deno.test('unlisted browser origins are denied preflight while health remains av
   const health = await api.fetch(new Request(`${base}/health/live`))
   equal(health.status, 200)
   equal(health.headers.get('access-control-allow-origin'), null)
+})
+
+Deno.test('configured browser and billing origins reject URL decorations and insecure hosts', () => {
+  const configured = configuredOrigins([
+    'https://agent.lyriq.example', 'https://agent.lyriq.example/billing',
+    'https://agent.lyriq.example?next=evil', 'https://user:pass@agent.lyriq.example',
+    'http://agent.lyriq.example', 'https://agent.lyriq.example.evil.test',
+    'http://localhost:3000', 'http://127.0.0.1:5173', 'not-a-url',
+  ].join(','))
+  equal(JSON.stringify(configured), JSON.stringify([
+    'https://agent.lyriq.example', 'https://agent.lyriq.example.evil.test',
+    'http://localhost:3000', 'http://127.0.0.1:5173',
+  ]))
+  equal(JSON.stringify(configuredOrigins('https://agent.lyriq.example/')), '[]')
 })
