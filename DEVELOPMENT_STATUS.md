@@ -4,7 +4,7 @@ Version: 0.2.0-alpha · Phase 2 in progress (hosted Edge deployment validated 20
 
 | Component | State | Verification |
 | --- | --- | --- |
-| Supabase PostgreSQL schema | Hosted | Migrations 0001–0008 recorded in core.schema_migrations; 29 catalog products have planned state, category and metadata |
+| Supabase PostgreSQL schema | Hosted | Migrations 0001–0009 recorded in core.schema_migrations; 29 catalog products have planned state, category and metadata |
 | Core Edge API | Hosted | GET / returned 200; authenticated GET /v1/products returned 29 products and GET /v1/organizations returned 200 |
 | Organizations | Hosted slice | Authenticated POST /v1/organizations returned 201; the test organization was listed again with owner role; membership and audit records were verified |
 | Billing reads and checkout | Hosted code, partially configured | Test Stripe key saved; billing plan list is empty because no active prices are configured; checkout also awaits return origins |
@@ -35,3 +35,9 @@ The sandbox webhook destination and two Stripe test secrets are configured in Su
 Latest Core validation workflow passed: https://github.com/lyriqtech-oss/lyriq_core/actions/runs/51424573242
 
 Deployment instructions and endpoint contract: [docs/supabase-edge.md](docs/supabase-edge.md).
+
+## 2026-12-25 — hosted inspection and return-origin hardening
+
+The signed-in Supabase SQL Editor showed nine recorded migrations through `0009_byok_credentials`; the Edge Functions page listed `lyriq-core-api` and `stripe-webhook`. A direct browser request without an authorization header received `UNAUTHORIZED_NO_AUTH_HEADER` from the Supabase gateway, so this was not an application health check. The dashboard test panel was not usable in this session. No migration, secret, price or Edge deployment was changed during this inspection.
+
+The branch now validates `CORE_BILLING_RETURN_ORIGINS` with the same exact-origin HTTPS policy used by browser CORS, permitting HTTP only for localhost/127.0.0.1. Tests cover decorated URLs and insecure schemes. This change is committed but **not deployed**. Complete CI and a hosted authenticated verification before considering the new policy live. Billing return origins and active test prices remain unconfigured; no checkout was run.
