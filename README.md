@@ -10,7 +10,7 @@ The versioned [Edge API contract](docs/openapi/core-v1.yaml) lists implemented r
 
 The private TypeScript package `@lyriq/sdk` contains typed clients for the currently implemented Edge routes. See the [Agent Center integration example](docs/agent-center-integration.md). It is not published to npm.
 
-Billing Checkout requires a configured `sk_test_` secret, an `Idempotency-Key`, a registered price UUID, and an exact origin in `CORE_BILLING_RETURN_ORIGINS`. No commercial prices are hardcoded. [Edge deployment details](docs/supabase-edge.md).
+Billing Checkout requires a configured `sk_test_` secret, an `Idempotency-Key`, a registered price UUID, and an exact origin in `CORE_BILLING_RETURN_ORIGINS`. Return origins must be exact HTTPS origins (HTTP is accepted only for localhost or 127.0.0.1 during development). The stricter validation is committed on this branch and awaits Edge deployment and hosted verification. No commercial prices are hardcoded. [Edge deployment details](docs/supabase-edge.md).
 
 The BYOK slice adds encrypted provider keys per organization and a server-side text generation route for OpenAI, Anthropic Claude, Gemini, DeepSeek, Groq, Mistral, OpenRouter, Together and Perplexity. The SDK exposes credential management and generation methods. Migration 0009, the updated Edge Function and `BYOK_ENCRYPTION_KEY` are deployed. An authenticated Gemini smoke test passed with a disposable invalid key, including save, provider forwarding and deletion; live generation with a real provider key has not yet been verified. See [BYOK deployment and security notes](docs/supabase-edge.md#byok-text-generation).
 
