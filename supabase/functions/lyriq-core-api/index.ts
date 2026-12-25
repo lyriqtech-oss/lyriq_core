@@ -6,16 +6,19 @@ const supabaseUrl = Deno.env.get('SUPABASE_URL')
 const keys = JSON.parse(Deno.env.get('SUPABASE_PUBLISHABLE_KEYS') || '{}')
 const sql = databaseUrl ? postgres(databaseUrl, { max: 1, prepare: false }) : null
 
-const corsOrigins = (Deno.env.get('CORE_CORS_ALLOWED_ORIGINS') || '').split(',').map(s => s.trim()).filter(value => {
-  try {
-    const url = new URL(value)
-    return url.origin === value && (url.protocol === 'https:'
-      || (url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname)))
-  } catch { return false }
-})
+export function configuredOrigins(value: string): string[] {
+  return value.split(',').map(origin => origin.trim()).filter(origin => {
+    try {
+      const url = new URL(origin)
+      return url.origin === origin && (url.protocol === 'https:'
+        || (url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname)))
+    } catch { return false }
+  })
+}
+const corsOrigins = configuredOrigins(Deno.env.get('CORE_CORS_ALLOWED_ORIGINS') || '')
 const slugPattern = /^[a-z0-9]+(-[a-z0-9]+)*$/
 const stripeKey = Deno.env.get('STRIPE_SECRET_KEY')
-const returnOrigins = (Deno.env.get('CORE_BILLING_RETURN_ORIGINS') || '').split(',').map(s => s.trim()).filter(Boolean)
+const returnOrigins = configuredOrigins(Deno.env.get('CORE_BILLING_RETURN_ORIGINS') || '')
 const byokRootKey = Deno.env.get('BYOK_ENCRYPTION_KEY')
 const byokProviders = {
   openai: { url: 'https://api.openai.com/v1/chat/completions', kind: 'chat' },
