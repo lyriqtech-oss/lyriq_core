@@ -322,6 +322,17 @@ export default {
             AND provider = 'stripe' AND active = true`
           if (!prices.length) return json({ error: 'Price not found' }, 404)
           providerPriceId = prices[0].provider_price_id as string
+          const existing = await sql`SELECT 1 FROM core.subscriptions s
+            JOIN core.billing_prices existing_price ON existing_price.id = s.billing_price_id
+            JOIN core.plan_versions existing_plan ON existing_plan.id = existing_price.plan_version_id
+            JOIN core.plan_versions selected_plan ON selected_plan.product_id = existing_plan.product_id
+            WHERE s.organization_id = ${organizationId}
+              AND selected_plan.id = (
+                SELECT plan_version_id FROM core.billing_prices WHERE id = ${input.priceId}
+              )
+              AND s.status IN ('incomplete', 'trialing', 'active', 'past_due', 'unpaid', 'paused')
+            LIMIT 1`
+          if (existing.length) return json({ error: 'An existing subscription must be managed through the billing portal' }, 409)
         }
 
         let customer = await sql`SELECT provider_customer_id FROM core.billing_customers
