@@ -1,6 +1,6 @@
 # Development status
 
-Version: 0.2.0-alpha · Phase 2 in progress (hosted Edge deployment validated 2026-12-23)
+Version: 0.2.0-alpha · Phase 2 in progress (hosted Edge deployment validated 2026-12-25)
 
 | Component | State | Verification |
 | --- | --- | --- |
@@ -32,12 +32,12 @@ Version: 0.2.0-alpha · Phase 2 in progress (hosted Edge deployment validated 20
 
 The sandbox webhook destination and two Stripe test secrets are configured in Supabase. Configure `CORE_BILLING_RETURN_ORIGINS` for approved product billing URLs and register recurring Stripe Price IDs in `core.billing_prices`. No product prices or paying customers exist; one confirmed Auth test user and a test organization exist; an end-to-end checkout and signed event delivery remain unverified. Stripe live account activation is still incomplete. Do not switch to live Stripe credentials before test-mode payment, cancellation, retries and tenant isolation have been verified.
 
-Latest Core validation workflow passed: https://github.com/lyriqtech-oss/lyriq_core/actions/runs/51424573242
+Latest Core validation workflows passed at `326778a`: https://github.com/lyriqtech-oss/lyriq_core/actions/runs/51826026687 and https://github.com/lyriqtech-oss/lyriq_core/actions/runs/51826019578
 
 Deployment instructions and endpoint contract: [docs/supabase-edge.md](docs/supabase-edge.md).
 
 ## 2026-12-25 — hosted inspection and return-origin hardening
 
-The signed-in Supabase SQL Editor showed nine recorded migrations through `0009_byok_credentials`; the Edge Functions page listed `lyriq-core-api` and `stripe-webhook`. A direct browser request without an authorization header received `UNAUTHORIZED_NO_AUTH_HEADER` from the Supabase gateway, so this was not an application health check. The dashboard test panel was not usable in this session. No migration, secret, price or Edge deployment was changed during this inspection.
+The signed-in Supabase SQL Editor showed nine recorded migrations through `0009_byok_credentials`; the Edge Functions page listed `lyriq-core-api` and `stripe-webhook`. A direct browser request without an authorization header received `UNAUTHORIZED_NO_AUTH_HEADER` from the Supabase gateway, so this was not an application health check. The dashboard test panel was subsequently usable after deployment. No migration, secret or price was changed during this inspection.
 
-The branch now validates `CORE_BILLING_RETURN_ORIGINS` with the same exact-origin HTTPS policy used by browser CORS, permitting HTTP only for localhost/127.0.0.1. Tests cover decorated URLs and insecure schemes. This change is committed but **not deployed**. Complete CI and a hosted authenticated verification before considering the new policy live. Billing return origins and active test prices remain unconfigured; no checkout was run.
+The branch now validates `CORE_BILLING_RETURN_ORIGINS` with the same exact-origin HTTPS policy used by browser CORS, permitting HTTP only for localhost/127.0.0.1. Tests cover decorated URLs and insecure schemes. The Edge Function update was published from commit `326778aa52bf1410b33ab11dba48db4f7f666e12` on 2026-12-25. Supabase reported a successful update, and its dashboard test panel returned HTTP 200 with `{ "status": "ok" }` for `GET /`. The latest branch CI checks succeeded. Authenticated browser billing and signed Stripe Checkout remain unverified. Billing return origins and active test prices remain unconfigured; no checkout was run.
