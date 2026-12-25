@@ -1,0 +1,97 @@
+name: Core validation
+
+on:
+  pull_request:
+  push:
+    branches: [codex/f0-foundation]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: lyriq
+          POSTGRES_PASSWORD: lyriq_ci_only
+          POSTGRES_DB: lyriq_core
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U lyriq -d lyriq_core"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://lyriq:lyriq_ci_only@localhost:5432/lyriq_core
+      CORE_API_URL: http://localhost:4000
+      PORT: '4000'
+      SUPABASE_URL: https://qttllbedjynshqvbgozj.supabase.co
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: corepack enable
+      - run: corepack pnpm install --frozen-lockfile
+      - name: Apply migrations
+        run: |
+          for file in db/migrations/*.sql; do
+            PGPASSWORD=lyriq_ci_only psql -v ON_ERROR_STOP=1 -h localhost -U lyriq -d lyriq_core -f "$file"
+          done
+      - name: Verify product catalog
+        run: |
+          result=$(PGPASSWORD=lyriq_ci_only psql -At -h localhost -U lyriq -d lyriq_core -c "SELECT count(*) FROM core.products WHERE state = 'planned' AND category <> ''")
+          test "$result" -ge 29
+      - name: Verify BYOK table protection
+        run: |
+          result=$(PGPASSWORD=lyriq_ci_only psql -At -h localhost -U lyriq -d lyriq_core -c "SELECT relrowsecurity FROM pg_class WHERE oid = 'core.byok_credentials'::regclass")
+          test "$result" = "t"
+      - name: Verify Checkout reservation conflicts
+        run: PGPASSWORD=lyriq_ci_only psql -v ON_ERROR_STOP=1 -h localhost -U lyriq -d lyriq_core -f scripts/test-checkout-reservations.sql
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno check index.ts
+        working-directory: supabase/functions/lyriq-core-api
+      - run: deno test --allow-env byok.test.ts
+        working-directory: supabase/functions/lyriq-core-api
+      - run: deno check index.ts
+        working-directory: supabase/functions/stripe-webhook
+      - run: corepack pnpm typecheck
+      - run: corepack pnpm build
+      - name: Verify Agent Center SDK
+        run: corepack pnpm --filter @lyriq/sdk test
+      - name: Build deployable API container
+        run: docker build -f apps/api/Dockerfile -t lyriq-core-api:ci .
+      - name: Check API container readiness
+        run: |
+          docker run -d --name lyriq-core-api-ci --network host \
+            -e DATABASE_URL="$DATABASE_URL" -e SUPABASE_URL="$SUPABASE_URL" \
+            lyriq-core-api:ci
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent http://127.0.0.1:4000/health/ready; then exit 0; fi
+            sleep 1
+          done
+          docker logs lyriq-core-api-ci
+          exit 1
+      - run: docker stop lyriq-core-api-ci
+      - name: Verify tenant isolation
+        run: node apps/api/test/entitlements.integration.cjs
+      - name: Verify identity tokens
+        run: node apps/api/test/identity.test.cjs
+      - name: Verify organization invitations
+        run: node apps/api/test/invitations.integration.cjs
+      - name: Verify membership permissions
+        run: node apps/api/test/memberships.integration.cjs
+      - name: Verify organization administration
+        run: node apps/api/test/organizations.integration.cjs
+      - name: Check API health
+        run: |
+          node apps/api/dist/main.js > /tmp/lyriq-api.log 2>&1 &
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent http://localhost:4000/health/ready; then break; fi
+            sleep 1
+          done
+          curl --fail --silent http://localhost:4000/v1/health
+      - name: Check console build
+        run: test -f apps/console/.next/BUILD_ID
