@@ -315,6 +315,7 @@ export default {
         if (!authorized.length) return json({ error: 'Forbidden' }, 403)
 
         let providerPriceId: string | null = null
+        let checkoutProductId: string | null = null
         if (action === 'checkout') {
           if (typeof input.priceId !== 'string' || !/^[0-9a-f-]{36}$/.test(input.priceId))
             return json({ error: 'Invalid price' }, 400)
@@ -323,17 +324,18 @@ export default {
             WHERE bp.id = ${input.priceId} AND bp.provider = 'stripe' AND bp.active = true`
           if (!prices.length) return json({ error: 'Price not found' }, 404)
           providerPriceId = prices[0].provider_price_id as string
+          checkoutProductId = prices[0].product_id as string
           const existing = await sql`SELECT 1 FROM core.subscriptions s
             JOIN core.billing_prices bp ON bp.id = s.billing_price_id
             JOIN core.plan_versions pv ON pv.id = bp.plan_version_id
             WHERE s.organization_id = ${organizationId}
-              AND pv.product_id = ${prices[0].product_id}
+              AND pv.product_id = ${checkoutProductId}
               AND s.status IN ('incomplete', 'trialing', 'active', 'past_due', 'unpaid', 'paused')
             LIMIT 1`
           if (existing.length) return json({ error: 'An existing subscription must be managed through the billing portal' }, 409)
           const reserved = await sql`INSERT INTO core.checkout_reservations
               (organization_id, product_id, idempotency_key, return_origin, expires_at)
-            VALUES (${organizationId}, ${prices[0].product_id}, ${key}, ${input.returnOrigin}, now() + interval '26 hours')
+            VALUES (${organizationId}, ${checkoutProductId}, ${key}, ${input.returnOrigin}, now() + interval '26 hours')
             ON CONFLICT (organization_id, product_id) DO UPDATE SET
               idempotency_key = EXCLUDED.idempotency_key,
               return_origin = EXCLUDED.return_origin,
@@ -345,7 +347,7 @@ export default {
           if (!reserved.length) {
             const attempt = await sql`SELECT idempotency_key, return_origin, checkout_url
               FROM core.checkout_reservations
-              WHERE organization_id = ${organizationId} AND product_id = ${prices[0].product_id}`
+              WHERE organization_id = ${organizationId} AND product_id = ${checkoutProductId}`
             if (attempt[0]?.idempotency_key === key
               && attempt[0]?.return_origin === input.returnOrigin && attempt[0]?.checkout_url)
               return json({ url: attempt[0].checkout_url })
@@ -382,8 +384,7 @@ export default {
         const saved = await sql`UPDATE core.checkout_reservations
           SET checkout_url = ${session.url}
           WHERE organization_id = ${organizationId}
-            AND product_id = (SELECT pv.product_id FROM core.billing_prices bp
-              JOIN core.plan_versions pv ON pv.id = bp.plan_version_id WHERE bp.id = ${input.priceId})
+            AND product_id = ${checkoutProductId}
             AND idempotency_key = ${key} AND return_origin = ${input.returnOrigin}
             AND expires_at > now()
           RETURNING product_id`
