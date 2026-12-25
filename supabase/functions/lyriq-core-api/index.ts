@@ -318,21 +318,39 @@ export default {
         if (action === 'checkout') {
           if (typeof input.priceId !== 'string' || !/^[0-9a-f-]{36}$/.test(input.priceId))
             return json({ error: 'Invalid price' }, 400)
-          const prices = await sql`SELECT provider_price_id FROM core.billing_prices WHERE id = ${input.priceId}
-            AND provider = 'stripe' AND active = true`
+          const prices = await sql`SELECT bp.provider_price_id, pv.product_id FROM core.billing_prices bp
+            JOIN core.plan_versions pv ON pv.id = bp.plan_version_id
+            WHERE bp.id = ${input.priceId} AND bp.provider = 'stripe' AND bp.active = true`
           if (!prices.length) return json({ error: 'Price not found' }, 404)
           providerPriceId = prices[0].provider_price_id as string
           const existing = await sql`SELECT 1 FROM core.subscriptions s
-            JOIN core.billing_prices existing_price ON existing_price.id = s.billing_price_id
-            JOIN core.plan_versions existing_plan ON existing_plan.id = existing_price.plan_version_id
-            JOIN core.plan_versions selected_plan ON selected_plan.product_id = existing_plan.product_id
+            JOIN core.billing_prices bp ON bp.id = s.billing_price_id
+            JOIN core.plan_versions pv ON pv.id = bp.plan_version_id
             WHERE s.organization_id = ${organizationId}
-              AND selected_plan.id = (
-                SELECT plan_version_id FROM core.billing_prices WHERE id = ${input.priceId}
-              )
+              AND pv.product_id = ${prices[0].product_id}
               AND s.status IN ('incomplete', 'trialing', 'active', 'past_due', 'unpaid', 'paused')
             LIMIT 1`
           if (existing.length) return json({ error: 'An existing subscription must be managed through the billing portal' }, 409)
+          const reserved = await sql`INSERT INTO core.checkout_reservations
+              (organization_id, product_id, idempotency_key, return_origin, expires_at)
+            VALUES (${organizationId}, ${prices[0].product_id}, ${key}, ${input.returnOrigin}, now() + interval '26 hours')
+            ON CONFLICT (organization_id, product_id) DO UPDATE SET
+              idempotency_key = EXCLUDED.idempotency_key,
+              return_origin = EXCLUDED.return_origin,
+              checkout_url = NULL,
+              expires_at = EXCLUDED.expires_at,
+              created_at = now()
+            WHERE core.checkout_reservations.expires_at <= now()
+            RETURNING product_id`
+          if (!reserved.length) {
+            const attempt = await sql`SELECT idempotency_key, return_origin, checkout_url
+              FROM core.checkout_reservations
+              WHERE organization_id = ${organizationId} AND product_id = ${prices[0].product_id}`
+            if (attempt[0]?.idempotency_key === key
+              && attempt[0]?.return_origin === input.returnOrigin && attempt[0]?.checkout_url)
+              return json({ url: attempt[0].checkout_url })
+            return json({ error: 'Checkout already in progress for this product' }, 409)
+          }
         }
 
         let customer = await sql`SELECT provider_customer_id FROM core.billing_customers
@@ -361,6 +379,15 @@ export default {
           success_url: `${input.returnOrigin}/billing?session_id={CHECKOUT_SESSION_ID}`,
           cancel_url: `${input.returnOrigin}/billing`,
         }, `checkout-${organizationId}-${key}`)
+        const saved = await sql`UPDATE core.checkout_reservations
+          SET checkout_url = ${session.url}
+          WHERE organization_id = ${organizationId}
+            AND product_id = (SELECT pv.product_id FROM core.billing_prices bp
+              JOIN core.plan_versions pv ON pv.id = bp.plan_version_id WHERE bp.id = ${input.priceId})
+            AND idempotency_key = ${key} AND return_origin = ${input.returnOrigin}
+            AND expires_at > now()
+          RETURNING product_id`
+        if (!saved.length) return json({ error: 'Checkout reservation expired' }, 409)
         return json({ url: session.url })
       }
 
