@@ -1,0 +1,14 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    environment:
+      PORT: '4000'
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in the host environment}
+      SUPABASE_URL: ${SUPABASE_URL:?Set SUPABASE_URL in the host environment}
+      IDENTITY_AUDIENCE: authenticated
+    ports:
+      - '127.0.0.1:4000:4000'
+
