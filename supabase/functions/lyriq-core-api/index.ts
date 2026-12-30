@@ -348,10 +348,12 @@ export default {
             const attempt = await sql`SELECT idempotency_key, return_origin, checkout_url
               FROM core.checkout_reservations
               WHERE organization_id = ${organizationId} AND product_id = ${checkoutProductId}`
-            if (attempt[0]?.idempotency_key === key
-              && attempt[0]?.return_origin === input.returnOrigin && attempt[0]?.checkout_url)
-              return json({ url: attempt[0].checkout_url })
-            return json({ error: 'Checkout already in progress for this product' }, 409)
+            if (attempt[0]?.idempotency_key !== key
+              || attempt[0]?.return_origin !== input.returnOrigin)
+              return json({ error: 'Checkout already in progress for this product' }, 409)
+            if (attempt[0].checkout_url) return json({ url: attempt[0].checkout_url })
+            // Retry the same Stripe idempotency key after an interrupted first request.
+            // Stripe will return the original Checkout session if it was created.
           }
         }
 
