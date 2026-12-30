@@ -22,4 +22,4 @@ if (!await core.entitlements.canUse(organizationId, 'agent-center', 'agent.creat
 
 This example requires an initialized Supabase client named `supabase`. The check is an authorization decision, not a quota reservation. Until atomic usage accounting is implemented, do not use the numeric feature value as permission to create an unlimited number of agents. The Agent Center backend must enforce access and refuse premium operations when the Core request fails.
 
-The [OpenAPI contract](openapi/core-v1.yaml) tracks the Edge routes in source. The catalog and entitlement check still require Edge deployment and hosted testing before they can be used by Agent Center.
+The [OpenAPI contract](openapi/core-v1.yaml) tracks the Edge routes in source. The catalog and entitlement check are deployed and were exercised with a confirmed Core Auth user. Agent Center still needs a Core organization mapping and a user token issued by the Core Supabase project (or a future secure identity bridge). Its current provider-key storage must be replaced by the Core BYOK vault before a production pilot.
