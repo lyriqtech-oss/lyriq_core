@@ -138,6 +138,35 @@ paths:
         '401': { description: Unauthorized }
         '403': { description: Insufficient organization role }
         '503': { description: Test billing is not configured }
+  /v1/organizations/{organizationId}/byok/policy:
+    get:
+      summary: Read the organization's BYOK request limits and today's UTC usage
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+      responses:
+        '200':
+          description: Effective policy and requests reserved today
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ByokPolicy' }
+        '403': { description: Not an organization member }
+    put:
+      summary: Set BYOK request limits as organization owner or admin
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ByokPolicyInput' }
+      responses:
+        '200':
+          description: Updated policy and requests reserved today
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ByokPolicy' }
+        '400': { description: Invalid policy }
+        '403': { description: Insufficient organization role }
   /v1/organizations/{organizationId}/byok/credentials:
     get:
       summary: List credential metadata for organization owner or admin
@@ -221,6 +250,7 @@ paths:
         '400': { description: Invalid generation request }
         '403': { description: Insufficient organization role }
         '404': { description: Credential not found }
+        '429': { description: Daily BYOK request limit reached }
         '502': { description: Provider rejected or failed the request }
         '503': { description: Encryption key is not configured }
 components:
@@ -248,6 +278,21 @@ components:
         type: string
         enum: [openai, anthropic, gemini, deepseek, groq, mistral, openrouter, together, perplexity]
   schemas:
+    ByokPolicyInput:
+      type: object
+      additionalProperties: false
+      required: [dailyRequestLimit, maxInputChars, maxOutputTokens]
+      properties:
+        dailyRequestLimit: { type: integer, minimum: 0, maximum: 1000, default: 25 }
+        maxInputChars: { type: integer, minimum: 1, maximum: 32000, default: 8000 }
+        maxOutputTokens: { type: integer, minimum: 1, maximum: 4096, default: 1024 }
+    ByokPolicy:
+      allOf:
+        - $ref: '#/components/schemas/ByokPolicyInput'
+        - type: object
+          required: [requestsToday]
+          properties:
+            requestsToday: { type: integer, minimum: 0 }
     ByokCredential:
       type: object
       required: [provider, fingerprint, created_at, rotated_at]

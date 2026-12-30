@@ -20,6 +20,7 @@ const slugPattern = /^[a-z0-9]+(-[a-z0-9]+)*$/
 const stripeKey = Deno.env.get('STRIPE_SECRET_KEY')
 const returnOrigins = configuredOrigins(Deno.env.get('CORE_BILLING_RETURN_ORIGINS') || '')
 const byokRootKey = Deno.env.get('BYOK_ENCRYPTION_KEY')
+const defaultByokPolicy = { dailyRequestLimit: 25, maxInputChars: 8000, maxOutputTokens: 1024 }
 const byokProviders = {
   openai: { url: 'https://api.openai.com/v1/chat/completions', kind: 'chat' },
   anthropic: { url: 'https://api.anthropic.com/v1/messages', kind: 'anthropic' },
@@ -107,6 +108,21 @@ function validGeneration(input: unknown): input is { model: string; messages: By
   return size <= 32_000 && value.messages.some(message => message.role !== 'system')
 }
 
+function validByokPolicy(input: unknown): input is typeof defaultByokPolicy {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return false
+  const value = input as Record<string, unknown>
+  if (Object.keys(value).length !== 3) return false
+  return typeof value.dailyRequestLimit === 'number'
+    && Number.isInteger(value.dailyRequestLimit) && value.dailyRequestLimit >= 0
+    && (value.dailyRequestLimit as number) <= 1000
+    && typeof value.maxInputChars === 'number'
+    && Number.isInteger(value.maxInputChars) && value.maxInputChars >= 1
+    && (value.maxInputChars as number) <= 32000
+    && typeof value.maxOutputTokens === 'number'
+    && Number.isInteger(value.maxOutputTokens) && value.maxOutputTokens >= 1
+    && (value.maxOutputTokens as number) <= 4096
+}
+
 async function generateWithProvider(provider: ByokProvider, apiKey: string, input: { model: string; messages: ByokMessage[]; maxOutputTokens?: number }, transport: typeof fetch = fetch) {
   const config = byokProviders[provider]
   const maxTokens = input.maxOutputTokens ?? 1024
@@ -158,7 +174,7 @@ async function generateWithProvider(provider: ByokProvider, apiKey: string, inpu
   }
 }
 
-export { encryptCredential, decryptCredential, validGeneration, generateWithProvider }
+export { encryptCredential, decryptCredential, validGeneration, validByokPolicy, generateWithProvider }
 
 async function stripePost(path: string, fields: Record<string, string>, idempotencyKey: string) {
   if (!stripeKey) throw new Error('Stripe is not configured')
@@ -206,8 +222,9 @@ export default {
 
       const credentialMatch = path.match(/^\/v1\/organizations\/([0-9a-f-]{36})\/byok\/credentials(?:\/([a-z][a-z0-9-]{1,39}))?$/)
       const generationMatch = path.match(/^\/v1\/organizations\/([0-9a-f-]{36})\/byok\/generate\/([a-z][a-z0-9-]{1,39})$/)
-      if (credentialMatch || generationMatch) {
-        const match = credentialMatch ?? generationMatch!
+      const policyMatch = path.match(/^\/v1\/organizations\/([0-9a-f-]{36})\/byok\/policy$/)
+      if (credentialMatch || generationMatch || policyMatch) {
+        const match = credentialMatch ?? generationMatch ?? policyMatch!
         const organizationId = match[1]
         const provider = match[2]
         const members = await sql`SELECT m.role, u.id AS actor_id FROM core.organizations o
@@ -218,6 +235,42 @@ export default {
         if (!members.length) return json({ error: 'Forbidden' }, 403)
         const role = members[0].role as string
         const actorId = members[0].actor_id as string
+
+        if (policyMatch) {
+          if (request.method === 'PUT') {
+            if (!['owner', 'admin'].includes(role)) return json({ error: 'Forbidden' }, 403)
+            let input: unknown
+            try { input = await limitedJson(request) } catch { return json({ error: 'Invalid JSON' }, 400) }
+            if (!validByokPolicy(input)) return json({ error: 'Invalid BYOK policy' }, 400)
+            await sql.begin(async tx => {
+              await tx`INSERT INTO core.byok_policies
+                (organization_id, daily_request_limit, max_input_chars, max_output_tokens, updated_by)
+                VALUES (${organizationId}, ${input.dailyRequestLimit}, ${input.maxInputChars},
+                  ${input.maxOutputTokens}, ${actorId})
+                ON CONFLICT (organization_id) DO UPDATE SET
+                  daily_request_limit = EXCLUDED.daily_request_limit,
+                  max_input_chars = EXCLUDED.max_input_chars,
+                  max_output_tokens = EXCLUDED.max_output_tokens,
+                  updated_by = EXCLUDED.updated_by, updated_at = now()`
+              await tx`INSERT INTO core.audit_logs
+                (organization_id, actor_id, action, resource_type, resource_id, outcome)
+                VALUES (${organizationId}, ${actorId}, 'byok.policy.update', 'byok_policy',
+                  ${organizationId}, 'success')`
+            })
+          } else if (request.method !== 'GET') return json({ error: 'Route not found' }, 404)
+          const rows = await sql`SELECT p.daily_request_limit, p.max_input_chars, p.max_output_tokens,
+              COALESCE(u.requests, 0) AS requests_today
+            FROM (SELECT ${organizationId}::uuid AS organization_id) target
+            LEFT JOIN core.byok_policies p ON p.organization_id = target.organization_id
+            LEFT JOIN core.byok_daily_usage u ON u.organization_id = target.organization_id
+              AND u.usage_day = (now() AT TIME ZONE 'UTC')::date`
+          return json({
+            dailyRequestLimit: rows[0]?.daily_request_limit ?? defaultByokPolicy.dailyRequestLimit,
+            maxInputChars: rows[0]?.max_input_chars ?? defaultByokPolicy.maxInputChars,
+            maxOutputTokens: rows[0]?.max_output_tokens ?? defaultByokPolicy.maxOutputTokens,
+            requestsToday: rows[0]?.requests_today ?? 0,
+          })
+        }
 
         if (credentialMatch) {
           if (!['owner', 'admin'].includes(role)) return json({ error: 'Forbidden' }, 403)
@@ -280,13 +333,40 @@ export default {
           if (!validGeneration(input)
             || (provider === 'gemini' && (input.model.includes('/') || input.model.includes(':'))))
             return json({ error: 'Invalid generation input' }, 400)
+          const policies = await sql`SELECT daily_request_limit, max_input_chars, max_output_tokens
+            FROM core.byok_policies WHERE organization_id = ${organizationId}`
+          const dailyLimit = (policies[0]?.daily_request_limit as number | undefined)
+            ?? defaultByokPolicy.dailyRequestLimit
+          const maxInputChars = (policies[0]?.max_input_chars as number | undefined)
+            ?? defaultByokPolicy.maxInputChars
+          const maxOutputTokens = (policies[0]?.max_output_tokens as number | undefined)
+            ?? defaultByokPolicy.maxOutputTokens
+          const requestedOutputTokens = input.maxOutputTokens ?? maxOutputTokens
+          if (input.messages.reduce((size, message) => size + message.content.length, 0) > maxInputChars
+            || requestedOutputTokens > maxOutputTokens)
+            return json({ error: 'BYOK policy limit exceeded' }, 400)
           const rows = await sql`SELECT encode(ciphertext, 'hex') AS ciphertext,
               encode(nonce, 'hex') AS nonce FROM core.byok_credentials
             WHERE organization_id = ${organizationId} AND provider = ${provider}`
           if (!rows.length) return json({ error: 'Credential not found' }, 404)
           const apiKey = await decryptCredential(key, organizationId, provider,
             rows[0].ciphertext as string, rows[0].nonce as string)
-          const result = await generateWithProvider(provider, apiKey, input)
+          const reserved = await sql`INSERT INTO core.byok_daily_usage
+              (organization_id, usage_day, requests)
+            SELECT ${organizationId}, (now() AT TIME ZONE 'UTC')::date, 1
+            WHERE ${dailyLimit} > 0
+            ON CONFLICT (organization_id, usage_day) DO UPDATE SET
+              requests = core.byok_daily_usage.requests + 1
+            WHERE core.byok_daily_usage.requests < ${dailyLimit}
+            RETURNING requests`
+          if (!reserved.length) {
+            await sql`INSERT INTO core.audit_logs
+              (organization_id, actor_id, action, resource_type, resource_id, outcome)
+              VALUES (${organizationId}, ${actorId}, 'byok.generate.limit', 'byok_provider', ${provider}, 'denied')`
+            return json({ error: 'Daily BYOK request limit reached' }, 429)
+          }
+          const result = await generateWithProvider(provider, apiKey,
+            { ...input, maxOutputTokens: requestedOutputTokens })
           await sql`INSERT INTO core.audit_logs(organization_id, actor_id, action, resource_type, resource_id, outcome)
             VALUES (${organizationId}, ${actorId}, 'byok.generate', 'byok_provider', ${provider},
               ${result.ok ? 'success' : 'failure'})`

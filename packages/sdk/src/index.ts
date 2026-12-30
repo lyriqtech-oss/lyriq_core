@@ -18,6 +18,8 @@ export type ByokProvider = 'openai' | 'anthropic' | 'gemini' | 'deepseek' | 'gro
 export interface ByokCredential { provider: ByokProvider; fingerprint: string; created_at: string; rotated_at: string }
 export interface ByokMessage { role: 'system' | 'user' | 'assistant'; content: string }
 export interface ByokGeneration { provider: ByokProvider; model: string; text: string; usage: Record<string, unknown> | null }
+export interface ByokPolicy { dailyRequestLimit: number; maxInputChars: number; maxOutputTokens: number; requestsToday: number }
+export type ByokPolicyInput = Omit<ByokPolicy, 'requestsToday'>
 
 export class CoreError extends Error {
   constructor(readonly status: number, message: string) { super(message); this.name = 'CoreError' }
@@ -77,6 +79,12 @@ export class CoreClient {
   };
 
   readonly byok = {
+    policy: (organizationId: string) =>
+      this.request<ByokPolicy>(`/v1/organizations/${encodeURIComponent(organizationId)}/byok/policy`),
+    setPolicy: (organizationId: string, policy: ByokPolicyInput) =>
+      this.request<ByokPolicy>(`/v1/organizations/${encodeURIComponent(organizationId)}/byok/policy`, {
+        method: 'PUT', body: JSON.stringify(policy),
+      }),
     credentials: (organizationId: string) =>
       this.request<ByokCredential[]>(`/v1/organizations/${encodeURIComponent(organizationId)}/byok/credentials`),
     setCredential: (organizationId: string, provider: ByokProvider, apiKey: string) =>

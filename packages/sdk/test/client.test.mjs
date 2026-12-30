@@ -75,3 +75,23 @@ test('BYOK generation uses organization and provider route', async () => {
   assert.equal(observed.url, 'https://core.example/v1/organizations/org-id/byok/generate/gemini');
   assert.equal(observed.init.headers.authorization, 'Bearer jwt');
 });
+
+test('BYOK policy updates use the authenticated organization route', async () => {
+  const calls = [];
+  const client = new CoreClient({
+    baseUrl: 'https://core.example', getAccessToken: () => 'jwt',
+    fetch: async (url, init) => {
+      calls.push({ url, init });
+      return Response.json({ dailyRequestLimit: 12, maxInputChars: 4000,
+        maxOutputTokens: 512, requestsToday: 3 });
+    },
+  });
+  const policy = { dailyRequestLimit: 12, maxInputChars: 4000, maxOutputTokens: 512 };
+  assert.equal((await client.byok.setPolicy('org-id', policy)).requestsToday, 3);
+  assert.equal(calls[0].url, 'https://core.example/v1/organizations/org-id/byok/policy');
+  assert.equal(calls[0].init.method, 'PUT');
+  assert.deepEqual(JSON.parse(calls[0].init.body), policy);
+  assert.equal(calls[0].init.headers.authorization, 'Bearer jwt');
+  assert.equal((await client.byok.policy('org-id')).dailyRequestLimit, 12);
+  assert.equal(calls[1].init.method, undefined);
+});

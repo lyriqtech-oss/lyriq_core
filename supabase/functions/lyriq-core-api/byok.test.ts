@@ -1,4 +1,4 @@
-import api, { configuredOrigins, decryptCredential, encryptCredential, generateWithProvider, validGeneration } from './index.ts'
+import api, { configuredOrigins, decryptCredential, encryptCredential, generateWithProvider, validByokPolicy, validGeneration } from './index.ts'
 
 function equal(actual: unknown, expected: unknown) {
   if (actual !== expected) throw new Error(`Expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`)
@@ -25,6 +25,15 @@ Deno.test('BYOK accepts bounded text requests only', () => {
   equal(validGeneration({ model: 'gpt-test', messages: [{ role: 'system', content: 'only system' }] }), false)
   equal(validGeneration({ model: 'gpt-test', messages: [{ role: 'user', content: 'hello' }], tools: [] }), false)
   equal(validGeneration({ model: 'gpt-test', messages: [{ role: 'user', content: 'hello' }], maxOutputTokens: 5000 }), false)
+})
+
+Deno.test('BYOK policy bounds reject unlimited and malformed budgets', () => {
+  equal(validByokPolicy({ dailyRequestLimit: 25, maxInputChars: 8000, maxOutputTokens: 1024 }), true)
+  equal(validByokPolicy({ dailyRequestLimit: 0, maxInputChars: 8000, maxOutputTokens: 1024 }), true)
+  equal(validByokPolicy({ dailyRequestLimit: 1001, maxInputChars: 8000, maxOutputTokens: 1024 }), false)
+  equal(validByokPolicy({ dailyRequestLimit: 25, maxInputChars: 32001, maxOutputTokens: 1024 }), false)
+  equal(validByokPolicy({ dailyRequestLimit: 25, maxInputChars: 8000, maxOutputTokens: 4097 }), false)
+  equal(validByokPolicy({ dailyRequestLimit: 25, maxInputChars: 8000, maxOutputTokens: 1024, extra: true }), false)
 })
 
 Deno.test('provider adapters send keys only to fixed endpoints', async () => {

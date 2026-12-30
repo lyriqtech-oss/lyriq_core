@@ -65,6 +65,13 @@ async function main() {
         'BYOK metadata must not expose a key or ciphertext')
     }
 
+    const policy = await call(`/v1/organizations/${organizationId}/byok/policy`)
+    assert.equal(policy.status, 200, 'BYOK policy route failed')
+    assert.ok(Number.isInteger(policy.body?.dailyRequestLimit), 'daily BYOK limit must be an integer')
+    assert.ok(Number.isInteger(policy.body?.maxInputChars), 'BYOK input cap must be an integer')
+    assert.ok(Number.isInteger(policy.body?.maxOutputTokens), 'BYOK output cap must be an integer')
+    assert.ok(Number.isInteger(policy.body?.requestsToday), 'BYOK usage count must be an integer')
+
     const denied = await call(`/v1/organizations/${organizationId}/entitlements/check`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
